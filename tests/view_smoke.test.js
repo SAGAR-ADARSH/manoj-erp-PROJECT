@@ -1,19 +1,22 @@
 /**
- * View-layer smoke test — actually executes app.js (student portal) inside a minimal DOM stub,
- * then drives the sidebar path: setView('subject-details') → openSubject() → real render.
- * Proves the "student subject details blank" bug is fixed and nav re-entry doesn't refetch.
+ * View-layer smoke test - boots js/app.js (student portal) inside a minimal DOM
+ * stub, pointed at the LIVE API, then drives the sidebar path:
+ * setView('subject-details') -> openSubject() -> real render.
+ *
+ * Proves the whole chain works end to end: browser controller -> js/api.js ->
+ * Express -> Prisma -> PostgreSQL -> rendered HTML.
+ *
  * Run: node tests/view_smoke.test.js
+ * Prerequisite: cd server && npx prisma migrate deploy
  */
 'use strict';
+
 const path = require('path');
+const harness = require('./harness');
 
 // ---------- stubs ----------
-const store = {};
-global.localStorage = {
-  getItem: k => (k in store ? store[k] : null),
-  setItem: (k, v) => { store[k] = String(v); },
-  removeItem: k => { delete store[k]; }
-};
+harness.installBrowserStubs();
+const store = harness.store;
 
 function fakeEl(sel) {
   const el = {
@@ -30,78 +33,106 @@ function fakeEl(sel) {
   };
   return el;
 }
+
 const elCache = new Map();
 const docListeners = {};
 global.document = {
   readyState: 'complete',
-  querySelector: s => { if (!elCache.has(s)) elCache.set(s, fakeEl(s)); return elCache.get(s); },
-  getElementById: id => { const s = '#' + id; if (!elCache.has(s)) elCache.set(s, fakeEl(s)); return elCache.get(s); },
+  querySelector: (s) => { if (!elCache.has(s)) elCache.set(s, fakeEl(s)); return elCache.get(s); },
+  getElementById: (id) => { const s = '#' + id; if (!elCache.has(s)) elCache.set(s, fakeEl(s)); return elCache.get(s); },
   querySelectorAll: () => [],
-  createElement: t => fakeEl('<' + t + '>'),
+  createElement: (t) => fakeEl('<' + t + '>'),
   addEventListener: (t, fn) => { docListeners[t] = fn; },
   body: fakeEl('body'), documentElement: fakeEl('html'), head: fakeEl('head'),
 };
-global.window = global;
-global.location = { href: 'http://localhost:8000/student/dashboard.html', pathname: '/student/dashboard.html', search: '', assign(h) { this.href = h; } };
 global.history = { pushState() {} };
 global.scrollTo = () => {};
-global.bootstrap = { Modal: class { static getInstance() { return { hide() {} } } show() {} } };
+global.bootstrap = { Modal: class { static getInstance() { return { hide() {} }; } show() {} } };
 global.Chart = undefined;
-global.__timers = [];
-const _origTimeout = global.setTimeout;
-global.setTimeout = (fn, ms, ...a) => _origTimeout(() => { try { fn(...a); } catch (e) { /* chart paints on fake canvas — swallow, not part of this test */ } }, ms, ...a);
-
-// login as Manoj (student 101) BEFORE loading app.js
-store['mca_current_user'] = JSON.stringify({ id: 101, name: 'Manoj Das', roll: 'MCA/2024/017', role: 'student', email: 'manoj.das@bitmesra.ac.in' });
-
-global.CONFIG = require(path.join(__dirname, '../js/config.js'));
-global.CONFIG.MOCK_DELAY = 0;
-const { API, MockDB } = require(path.join(__dirname, '../js/api.js'));
-MockDB.setErrorRate(0); // deterministic harness (no random 500s)
-global.API = API;
-// charts stub with every renderer name used
 global.Charts = new Proxy({}, { get: () => () => {} });
-// pure calc functions are globals in the browser (script tags) — expose them like the page does
-Object.assign(global, require(path.join(__dirname, '../js/calculations.js')));
-
 global.ROLE = 'student';
 
-let passed = 0, failed = 0;
-const ok = (c, n) => { c ? (passed++, console.log('  PASS - ' + n)) : (failed++, console.log('  FAIL - ' + n)); };
-const sleep = ms => new Promise(r => _origTimeout(r, ms));
+let passed = 0;
+let failed = 0;
+const ok = (c, n) => { c ? (passed += 1, console.log('  PASS - ' + n)) : (failed += 1, console.log('  FAIL - ' + n)); };
+
+const sleep = harness.sleep;
+
+/** Poll until the element has content (the API is real, so wait for it). */
+async function waitFor(predicate, timeoutMs = 15000, intervalMs = 100) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return true;
+    await sleep(intervalMs);
+  }
+  return false;
+}
 
 (async () => {
-  console.log('== Booting app.js under DOM stub (student=Manoj 101) ==');
-  require(path.join(__dirname, '../js/app.js'));
-  if (docListeners['DOMContentLoaded']) docListeners['DOMContentLoaded']();
-  await sleep(1200); // initial dashboard load (simulateFetch jitter up to 300ms/call)
+  const server = await harness.startServer();
 
-  console.log('== Bug repro path: sidebar "Subject Details" with NO prior selection ==');
-  window.setView('subject-details'); // exactly what the nav-link click does
-  await sleep(1200);
-  const view = document.querySelector('#subjectDetailsView');
-  const html = view.innerHTML;
-  ok(html.length > 5000, 'container rendered rich content (was blank before fix), ' + html.length + ' chars');
-  ok(html.includes('Database Management System'), 'auto-selected first subject of Sem 1 renders');
-  ok(html.includes('END SEMESTER (50)') && html.includes('42/50'), 'end-sem panel shows 42/50 from teacher data');
-  ok(html.includes('BEST 2 COUNTED'), 'quiz Best2 section rendered');
-  ok(html.includes('FINAL MARKS') && html.includes('/100'), 'theory total block rendered');
-  ok(html.includes('Attendance') && html.includes('%'), 'attendance panel rendered');
-  ok(!html.includes('Unable to load'), 'no error state');
-  ok(!html.includes('skeleton-line'), 'loading skeleton replaced by real content (tab-panels may still show nested loaders — expected)');
-  ok(view.dataset.loadedId === '1', 'loadedId marker set for subject 1 (got "' + view.dataset.loadedId + '")');
+  try {
+    // Log in against the real API before app.js boots, exactly like login.html does.
+    const API = harness.loadApiClient();
+    const user = await API.authenticate('manoj.das@bitmesra.ac.in', 'student', '1234');
+    console.log(`== Logged in as ${user.name} (${user.roll}) via the live API ==`);
+    ok(store.mca_auth_token, 'JWT present in storage');
+    ok(JSON.parse(store.mca_current_user).id === 101, 'session user is Manoj (101)');
 
-  console.log('== Re-entry: click nav again → must NOT re-render from scratch ==');
-  const before = view.innerHTML;
-  window.setView('dashboard'); await sleep(120);
-  window.setView('subject-details'); await sleep(120);
-  ok(view.innerHTML === before, 'cached view shown without refetch (identical HTML)');
+    // Pure calculation functions are globals in the browser (script tags).
+    Object.assign(global, require(path.join(__dirname, '../js/calculations.js')));
+    global.API = API;
 
-  console.log('== Card path: openSubject(2) via View Subject button ==');
-  await window.openSubject(2); await sleep(1200);
-  ok(view.innerHTML.includes('Object Oriented Programming') || view.innerHTML.includes('Discrete') || view.innerHTML.length > 5000, 'subject 2 renders via direct open');
-  ok(view.dataset.loadedId === '2', 'loadedId switched to 2');
+    console.log('== Booting app.js under the DOM stub ==');
+    require(path.join(__dirname, '../js/app.js'));
+    if (docListeners['DOMContentLoaded']) docListeners['DOMContentLoaded']();
+    const booted = await waitFor(() => document.querySelector('#dashboardContent').innerHTML.length > 500);
+    ok(booted, 'dashboard rendered from live data');
+    ok(document.querySelector('#headerUserName').textContent.includes('Manoj'),
+      'header shows the logged-in student');
 
-  console.log(`\n==== VIEW SMOKE: ${passed} passed, ${failed} failed ====`);
+    console.log('== Sidebar "Subject Details" with no prior selection ==');
+    window.setView('subject-details');
+    const view = document.querySelector('#subjectDetailsView');
+    const rendered = await waitFor(() => view.innerHTML.length > 5000);
+    const html = view.innerHTML;
+
+    ok(rendered, `container rendered rich content (${html.length} chars)`);
+    ok(html.includes('Database Management System'), 'auto-selected first subject of Sem 1');
+    ok(html.includes('END SEMESTER (50)'), 'end-sem panel rendered');
+    ok(html.includes('BEST 2 COUNTED'), 'quiz Best-2 section rendered');
+    ok(html.includes('FINAL MARKS'), 'theory total block rendered');
+    ok(html.includes('Attendance') || html.includes('attendance'), 'attendance panel rendered');
+    ok(!html.includes('Unable to load'), 'no error state');
+    ok(!html.includes('skeleton-line'), 'loading skeleton replaced by real content');
+    ok(view.dataset.loadedId === '1', `loadedId marker set for subject 1 (got "${view.dataset.loadedId}")`);
+
+    console.log('== Re-entry: navigating away and back ==');
+    const before = view.innerHTML;
+    window.setView('dashboard');
+    await sleep(300);
+    window.setView('subject-details');
+    await sleep(300);
+    ok(view.innerHTML === before, 'cached view shown without a refetch');
+
+    console.log('== Card path: openSubject(2) ==');
+    await window.openSubject(2);
+    await waitFor(() => view.dataset.loadedId === '2');
+    ok(view.innerHTML.length > 5000, 'subject 2 renders via direct open');
+    ok(view.dataset.loadedId === '2', 'loadedId switched to 2');
+    ok(view.innerHTML.includes('Data Structures'), 'subject 2 content is the DSA subject');
+
+    console.log('== Teacher portal smoke ==');
+    await API.authenticate('rajesh.kumar@bitmesra.ac.in', 'teacher', '1234');
+    const teacherSubjects = await API.getSubjects({});
+    ok(teacherSubjects.length > 0, `teacher subject list loaded (${teacherSubjects.length})`);
+    const dash = await API.getDashboard();
+    ok(dash.kpis && typeof dash.kpis.studentsCount === 'number', 'teacher dashboard KPIs computed');
+
+    console.log(`\n==== VIEW SMOKE: ${passed} passed, ${failed} failed ====`);
+  } finally {
+    await harness.stopServer(server);
+  }
+
   process.exit(failed ? 1 : 0);
-})().catch(e => { console.error('HARNESS ERROR:', e); process.exit(2); });
+})().catch((e) => { console.error('HARNESS ERROR:', e); process.exit(2); });

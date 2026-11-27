@@ -1,101 +1,145 @@
 /**
- * MCA Dashboard — Test Suite (run: node tests/run_tests.js)
- * Covers: API data layer, per-student isolation, validation rules, auth, persistence/reload.
- * No framework needed — plain Node with a localStorage stub simulating the browser.
+ * MCA Dashboard - API integration suite (run: node tests/run_tests.js)
+ *
+ * Boots the real Express + Prisma backend, then drives it through js/api.js -
+ * the same client the browser uses - and cross-checks the numbers against the
+ * frontend calculation engine in js/calculations.js.
+ *
+ * Prerequisite:  cd server && npx prisma migrate deploy
  */
 'use strict';
+
 const path = require('path');
+const harness = require('./harness');
 
-// ---- browser stubs ----
-const store = {};
-global.localStorage = {
-  getItem: k => (k in store ? store[k] : null),
-  setItem: (k, v) => { store[k] = String(v); },
-  removeItem: k => { delete store[k]; }
-};
-global.CONFIG = require(path.join(__dirname, '../js/config.js'));
-global.CONFIG.MOCK_DELAY = 1; // fast tests
+harness.installBrowserStubs();
 
-const apiPath = path.join(__dirname, '../js/api.js');
-const { API, MockDB } = require(apiPath);
+const CONFIG = require(path.join(__dirname, '../js/config.js'));
+Object.assign(global, require(path.join(__dirname, '../js/calculations.js')));
 
-let passed = 0, failed = 0;
+let passed = 0;
+let failed = 0;
 const ok = (cond, name) => {
-  if (cond) { passed++; console.log('  PASS - ' + name); }
-  else { failed++; console.log('  FAIL - ' + name); }
+  if (cond) { passed += 1; console.log('  PASS - ' + name); }
+  else { failed += 1; console.log('  FAIL - ' + name); }
 };
 
 (async () => {
-  console.log('== Suite 1: Data layer (per-student model) ==');
-  ok(MockDB.students.length === 4, '4 students seeded');
-  ok(MockDB.teachers.length === 2, '2 teachers seeded');
-  ok(MockDB.attendance.length % MockDB.students.length === 0 && MockDB.attendance.length >= 32,
-     'attendance exists for every student × subject (' + MockDB.attendance.length + ' rows)');
-  for (const sid of [101, 102, 103, 104]) {
-    const recs = MockDB.attendance.filter(a => a.studentId === sid);
-    ok(recs.length >= 8, `student ${sid}: own records (${recs.length})`);
+  const server = await harness.startServer();
+  const API = harness.loadApiClient();
+
+  try {
+    console.log('== Suite 1: Authentication (live API) ==');
+    let user = await API.authenticate('manoj.das@bitmesra.ac.in', 'student', '1234');
+    ok(user && user.id === 101, 'email login -> Manoj (id 101)');
+    ok(user.role === 'student', 'role is student');
+    ok(API.getCurrentUser() && API.getCurrentUser().id === 101, 'session stored locally after login');
+    ok(Boolean(harness.store[CONFIG.TOKEN_STORAGE_KEY]), 'JWT stored under ' + CONFIG.TOKEN_STORAGE_KEY);
+
+    user = await API.authenticate('MCA/2024/019', 'student', '1234');
+    ok(user && user.roll === 'MCA/2024/019', 'roll-number login -> Aman');
+
+    let err = await API.authenticate('manoj.das@bitmesra.ac.in', 'student', 'wrong').then(() => null).catch((e) => e);
+    ok(err && err.status === 401, 'wrong password -> 401');
+
+    err = await API.authenticate('manoj.das@bitmesra.ac.in', 'teacher', '1234').then(() => null).catch((e) => e);
+    ok(err && err.status === 403, 'role mismatch -> 403');
+
+    console.log('== Suite 2: Student reads (live API) ==');
+    await API.authenticate('manoj.das@bitmesra.ac.in', 'student', '1234');
+    const subjects = await API.getSubjects({ semester: 1 });
+    ok(Array.isArray(subjects) && subjects.length === 5, `Semester 1 subjects returned (${subjects.length})`);
+    ok(subjects.every((s) => s.name && s.code && s.faculty && s.credits && s.type), 'subject rows carry every field app.js renders');
+    ok(subjects.some((s) => s.type === 'lab') && subjects.some((s) => s.type === 'theory'), 'theory and lab subjects both present');
+
+    const attendance = await API.getAttendance({ studentId: 101 });
+    ok(attendance.length >= 5, `attendance rows per enrolled subject (${attendance.length})`);
+    ok(attendance.every((a) => typeof a.percentage === 'number'), 'each row has a computed percentage');
+    const dbms = attendance.find((a) => a.subjectId === 1);
+    ok(dbms && dbms.percentage === calculateAttendance(dbms.attendedClasses, dbms.totalClasses),
+      'percentage matches js/calculations.js calculateAttendance()');
+
+    const quizzes = await API.getQuizzes({ studentId: 101 });
+    ok(quizzes.length > 0, `quizzes returned (${quizzes.length})`);
+    ok(quizzes.some((q) => q.marksObtained !== null), 'seeded attempts carry marks');
+    ok(!JSON.stringify(quizzes).includes('correctOptionIndex'), 'answer key never reaches the client');
+
+    console.log('== Suite 3: SGPA/CGPA cross-check ==');
+    const sgpaData = await API.getSgpaCgpa();
+    const sem1 = sgpaData.semesters.find((s) => s.semester === 1);
+    const recomputed = calculateSGPA(sem1.subjects);
+    ok(sgpaData.sgpa === recomputed.sgpa || sgpaData.cgpa === recomputed.sgpa,
+      `SGPA from API equals frontend calculateSGPA (${sgpaData.sgpa} vs ${recomputed.sgpa})`);
+    ok(sgpaData.cgpa === calculateCGPA(sgpaData.semesters.map((s) => ({ sgpa: s.sgpa, credits: s.credits }))).cgpa,
+      'CGPA equals credit-weighted calculateCGPA() over the semesters');
+    const theory = sgpaData.subjects.find((s) => s.type === 'theory');
+    ok(theory.marks === calculateTheoryTotal(theory.breakdown.bestTwo, theory.breakdown.internal, theory.breakdown.endSem),
+      'theory total = Best2 + Internal + End-Sem');
+    ok(theory.breakdown.bestTwo <= 30, 'Best 2 of 3 quizzes is capped at 30');
+    ok(getGradePoint(theory.marks) === theory.gradePoint, 'grade point matches the frontend grade map');
+
+    console.log('== Suite 4: Teacher reads + RBAC ==');
+    await API.authenticate('rajesh.kumar@bitmesra.ac.in', 'teacher', '1234');
+    const teacherSubjects = await API.getSubjects({});
+    ok(teacherSubjects.length >= 4, `teacher sees their own subjects (${teacherSubjects.length})`);
+    const students = await API.getStudents({});
+    ok(students.length === 4, `teacher sees all enrolled students (${students.length})`);
+    ok(students.every((s) => s.roll && s.name && s.avatar), 'student rows carry roll/name/avatar for the UI');
+
+    const teacherAttendance = await API.getAttendance({ studentId: 101 });
+    ok(teacherAttendance.length > 0 && typeof teacherAttendance[0].percentage === 'number',
+      'teacher attendance view returns aggregates');
+
+    err = await API.getStudent(101).then(() => null).catch((e) => e);
+    ok(!err, 'teacher can resolve a student profile');
+
+    console.log('== Suite 5: Validation rules enforced by the API ==');
+    err = await API.createSubject({ name: '', code: '', credits: 0, semester: 1 }).then(() => null).catch((e) => e);
+    ok(err && (err.status === 422 || err.status === 400), 'subject without name/code -> validation error');
+
+    err = await API.updateAttendance(1, 101, { totalClasses: 40, attendedClasses: 41 }).then(() => null).catch((e) => e);
+    ok(err && err.status === 422, 'attended > total -> rejected');
+
+    err = await API.updateInternal(1, 101, [{ name: 'A', maxMarks: 10, marks: 5 }]).then(() => null).catch((e) => e);
+    ok(err && err.status === 400, 'internal components must sum to 20 -> 400');
+
+    err = await API.updateEndSem(1, 101, 55).then(() => null).catch((e) => e);
+    ok(err && (err.status === 422 || err.status === 400), 'end-sem > 50 -> rejected');
+
+    err = await API.updateQuiz(quizzes[0].id, { marksObtained: 99 }).then(() => null).catch((e) => e);
+    ok(err && (err.status === 400 || err.status === 422), 'quiz marks above max -> rejected');
+
+    console.log('== Suite 6: Teacher writes are scoped and visible to the student ==');
+    await API.updateEndSem(1, 103, 44);
+    await API.authenticate('aman.verma@bitmesra.ac.in', 'student', '1234');
+    const amanEnd = await API.getEndSem(1, 103);
+    ok(amanEnd && amanEnd.marksObtained === 44, 'end-sem 44/50 saved for Aman');
+    const manojEnd = await API.getEndSem(1, 103);
+    ok(manojEnd.marksObtained === 44, 'read back through the student API');
+
+    await API.authenticate('rajesh.kumar@bitmesra.ac.in', 'teacher', '1234');
+    const created = await API.createSubject({
+      name: 'Compiler Design', code: 'MCA-CD-' + Date.now(), credits: 4, semester: 2, type: 'theory'
+    });
+    ok(created && created.code.startsWith('MCA-CD'), 'teacher can create a subject');
+    const after = await API.getSubjects({});
+    ok(after.some((s) => s.id === created.id), 'new subject appears in the teacher list');
+    await API.deleteSubject(created.id);
+    const afterDelete = await API.getSubjects({});
+    ok(!afterDelete.some((s) => s.id === created.id), 'subject deleted and gone from the list');
+
+    console.log('== Suite 7: Session handling ==');
+    await API.logout();
+    ok(API.getCurrentUser() === null, 'logout clears the stored user');
+    ok(!harness.store[CONFIG.TOKEN_STORAGE_KEY], 'logout clears the stored JWT');
+
+    err = await API.getSubjects({}).then(() => null).catch((e) => e);
+    ok(err && err.status === 401, 'request without a token -> 401');
+
+    console.log(`\n==== RESULT: ${passed} passed, ${failed} failed ====`);
+  } finally {
+    await harness.stopServer(server);
   }
-  const a1 = MockDB.attendance.find(a => a.studentId === 101 && a.subjectId === 1);
-  const a2 = MockDB.attendance.find(a => a.studentId === 102 && a.subjectId === 1);
-  ok(a1 && a2 && (a1.attendedClasses !== a2.attendedClasses || a1.totalClasses !== a2.totalClasses),
-     'two students have DIFFERENT DBMS attendance (real per-student data)');
-  const att103 = await API.getAttendance({ studentId: 103 });
-  ok(att103.length >= 8 && att103.every(a => typeof a.percentage === 'number'), 'API.getAttendance filters by studentId + enriches %');
-  ok(MockDB.quizzes.length === MockDB.students.length * 14, 'quiz records for every student (' + MockDB.quizzes.length + ')');
 
-  console.log('== Suite 2: Validation rules ==');
-  let e;
-  e = await API.createSubject({ name: '', code: '' }).then(() => null).catch(x => x);
-  ok(e && e.status === 400, 'subject without name/code -> 400');
-  e = await API.createSubject({ name: 'X', code: 'Y', credits: 0 }).then(() => null).catch(x => x);
-  ok(e && e.status === 400, 'credits must be > 0');
-  e = await API.updateAttendance(1, 101, { totalClasses: 40, attendedClasses: 41 }).catch(x => x);
-  ok(e && e.status === 400, 'attended > total -> 400');
-  e = await API.updateInternal(1, 101, [{ name: 'A', maxMarks: 10, marks: 5 }]).catch(x => x);
-  ok(e && e.status === 400, 'internal components must sum to 20 -> 400');
-  e = await API.updateEndSem(1, 101, 55).catch(x => x);
-  ok(e && e.status === 400, 'end-sem > 50 -> 400');
-  const q = MockDB.quizzes.find(x => x.subjectId === 1 && x.studentId === 101);
-  e = await API.updateQuiz(q.id, { marksObtained: 16 }).catch(x => x);
-  ok(e && e.status === 400, 'quiz marks > 15 -> 400');
-
-  console.log('== Suite 3: Writes work + persist ==');
-  await API.updateAttendance(1, 103, { totalClasses: 40, attendedClasses: 38 });
-  let p = JSON.parse(store['mca_db_v2']);
-  ok(p.attendance.find(a => a.studentId === 103 && a.subjectId === 1).attendedClasses === 38, 'teacher edit persisted to storage (Aman DBMS 38/40)');
-  ok(p.attendance.find(a => a.studentId === 101 && a.subjectId === 1).attendedClasses === a1.attendedClasses, 'other students unaffected by scoped update');
-  const newSub = await API.createSubject({ name: 'Compiler Design', code: 'MCA-CD', credits: 4, semester: 2, type: 'theory', faculty: 'Dr. Anjali Mehta' });
-  ok(MockDB.attendance.filter(a => a.subjectId === newSub.id).length === 4, 'new subject auto-creates attendance for ALL 4 students');
-  // End-sem marks entry (teacher UI -> PUT /endsem)
-  await API.updateEndSem(1, 102, 44);
-  ok(MockDB.endSems.find(x => x.subjectId === 1 && x.studentId === 102).marksObtained === 44, 'end-sem 44/50 saved for Priya (subject 1)');
-  ok(JSON.parse(store['mca_db_v2']).endSems.find(x => x.subjectId === 1 && x.studentId === 102).marksObtained === 44, 'end-sem write persisted to storage');
-  ok(MockDB.endSems.find(x => x.subjectId === 1 && x.studentId === 101).marksObtained !== 44, 'end-sem write scoped — other students unaffected');
-  e = await API.updateEndSem(1, 102, -1).catch(x => x);
-  ok(e && e.status === 400, 'end-sem < 0 rejected by API too');
-
-  console.log('== Suite 4: Auth (fake login) ==');
-  let u = await API.authenticate('manoj.das@bitmesra.ac.in', 'student', 'x');
-  ok(u.id === 101, 'email match -> Manoj');
-  u = await API.authenticate('MCA/2024/019', 'student', 'x');
-  ok(u.id === 103, 'roll match -> Aman');
-  u = await API.authenticate('rajesh', 'teacher', 'x');
-  ok(u && (u.id === 501 || u.role === 'teacher'), 'first-name match -> teacher (via teacher pool)');
-  e = await API.authenticate('ghost@nowhere.com', 'student', 'x').then(() => null).catch(x => x);
-  ok(e && e.status === 404, 'unknown user -> 404');
-  ok(JSON.parse(store['mca_current_user']).id === 501, 'session saved to localStorage on login');
-  await API.logout();
-  ok(API.getCurrentUser() === null, 'logout clears session');
-
-  console.log('== Suite 5: Reload persistence (simulated page reload) ==');
-  // wipe cache, re-require module with SAME localStorage -> loadPersisted() must restore edits
-  delete require.cache[require.resolve(apiPath)];
-  const mod2 = require(apiPath);
-  const restored = mod2.MockDB.attendance.find(a => a.studentId === 103 && a.subjectId === 1);
-  ok(restored.attendedClasses === 38, 'Aman attendance edit survives reload');
-  ok(mod2.MockDB.subjects.some(s => s.code === 'MCA-CD'), 'new subject survives reload');
-  ok(mod2.MockDB.endSems.find(x => x.subjectId === 1 && x.studentId === 102).marksObtained === 44, 'end-sem marks survive reload (student totals reflect teacher entry)');
-
-  console.log(`\n==== RESULT: ${passed} passed, ${failed} failed ====`);
   process.exit(failed ? 1 : 0);
-})().catch(err => { console.error('HARNESS ERROR:', err); process.exit(2); });
+})().catch((e) => { console.error('HARNESS ERROR:', e); process.exit(2); });

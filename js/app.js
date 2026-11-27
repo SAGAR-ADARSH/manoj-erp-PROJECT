@@ -1287,7 +1287,7 @@
     const btn=e.target.querySelector('button[type="submit"]');
     const orig=btn.innerHTML; btn.innerHTML='<span class="spinner-border spinner-border-sm me-1"></span>Uploading...'; btn.disabled=true;
     try{
-      await API.createSubmission({assignmentId:id, studentId:State.studentId, fileName:file.name, maxMarks:20});
+      await API.createSubmission({assignmentId:id, studentId:State.studentId, fileName:file.name, file, maxMarks:20});
       toast('✓ Assignment submitted successfully via POST /api/submissions','success');
       bootstrap.Modal.getInstance($('#submitModal')).hide();
       e.target.reset();
@@ -1456,7 +1456,7 @@
       b.className='btn btn-ghost btn-sm';
       b.title='Logout';
       b.innerHTML='<i class="fa-solid fa-right-from-bracket"></i> <span class="d-none d-lg-inline">Logout</span>';
-      b.onclick=()=>{ try{ localStorage.removeItem('mca_current_user'); }catch{} window.location.href='../index.html'; };
+      b.onclick=()=>{ API.logout().catch(()=>{}).finally(()=>{ window.location.href='../index.html'; }); };
       topActions.appendChild(b);
     }
     // also add logout in sidebar
@@ -1466,7 +1466,7 @@
       s.id='sidebarLogout';
       s.className='btn btn-ghost btn-sm w-100 mt-2';
       s.innerHTML='<i class="fa-solid fa-right-from-bracket me-1"></i>Logout';
-      s.onclick=()=>{ try{ localStorage.removeItem('mca_current_user'); }catch{} window.location.href='../index.html'; };
+      s.onclick=()=>{ API.logout().catch(()=>{}).finally(()=>{ window.location.href='../index.html'; }); };
       sideFoot.appendChild(s);
     }
   }

@@ -1,0 +1,431 @@
+// Prisma schema for the BIT Mesra MCA Academic ERP
+// Datasource: PostgreSQL 15+
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum Role {
+  STUDENT
+  TEACHER
+  ADMIN
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+}
+
+enum SubmissionStatus {
+  SUBMITTED
+  GRADED
+  LATE
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum SubjectType {
+  THEORY
+  LAB
+}
+
+enum ExamType {
+  THEORY
+  LAB
+  INTERNAL
+}
+
+enum ExamStatus {
+  UPCOMING
+  COMPLETED
+}
+
+enum NotificationType {
+  ASSIGNMENT
+  MARKS
+  ATTENDANCE
+  SUBMISSION
+  NOTICE
+}
+
+// ---------------------------------------------------------------------------
+// Identity
+// ---------------------------------------------------------------------------
+
+model User {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique
+  passwordHash String
+  role         Role
+  fullName     String
+  phone        String?
+  avatarUrl    String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  studentProfile StudentProfile?
+  teacherProfile TeacherProfile?
+
+  taughtSubjects   Subject[]      @relation("SubjectTeacher")
+  markedAttendance Attendance[]   @relation("AttendanceMarkedBy")
+  createdAssignments Assignment[] @relation("AssignmentAuthor")
+  createdQuizzes   Quiz[]         @relation("QuizAuthor")
+  uploadedNotes    Note[]         @relation("NoteAuthor")
+  authoredNotices  Notice[]       @relation("NoticeAuthor")
+  notifications    Notification[]
+
+  @@index([role])
+}
+
+model StudentProfile {
+  id         Int     @id @default(autoincrement())
+  userId     Int     @unique
+  rollNumber String  @unique
+  department String
+  semester   Int
+  section    String?
+  batchYear  String
+  cgpa       Float?
+  program    String  @default("MCA")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  enrollments   Enrollment[]
+  attendance    Attendance[]
+  submissions   Submission[]
+  quizAttempts  QuizAttempt[]
+  internalMarks InternalMark[]
+  labMarks      LabMark[]
+  examResults   ExamResult[]
+
+  @@index([semester])
+}
+
+model TeacherProfile {
+  id          Int    @id @default(autoincrement())
+  userId      Int    @unique
+  employeeId  String @unique
+  department  String
+  designation String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([department])
+}
+
+// ---------------------------------------------------------------------------
+// Academics
+// ---------------------------------------------------------------------------
+
+model Subject {
+  id          Int         @id @default(autoincrement())
+  code        String      @unique
+  name        String
+  credits     Int
+  semester    Int
+  department  String
+  type        SubjectType @default(THEORY)
+  color       String      @default("#c8102e")
+  syllabusUrl String?
+  teacherId   Int?
+  createdAt   DateTime    @default(now())
+
+  teacher User? @relation("SubjectTeacher", fields: [teacherId], references: [id], onDelete: SetNull)
+
+  enrollments   Enrollment[]
+  attendance    Attendance[]
+  assignments   Assignment[]
+  quizzes       Quiz[]
+  internalMarks InternalMark[]
+  labMarks      LabMark[]
+  examResults   ExamResult[]
+  notes         Note[]
+  exams         Exam[]
+  syllabus      SyllabusModule[]
+
+  @@index([semester])
+  @@index([teacherId])
+}
+
+model Enrollment {
+  id           Int      @id @default(autoincrement())
+  studentId    Int
+  subjectId    Int
+  academicYear String
+  createdAt    DateTime @default(now())
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subject Subject        @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, subjectId, academicYear])
+  @@index([subjectId])
+}
+
+model Attendance {
+  id         Int              @id @default(autoincrement())
+  studentId  Int
+  subjectId  Int
+  date       DateTime         @db.Date
+  sessionSlot Int             @default(1)
+  status     AttendanceStatus @default(PRESENT)
+  markedById Int?
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  student  StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subject  Subject        @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  markedBy User?          @relation("AttendanceMarkedBy", fields: [markedById], references: [id], onDelete: SetNull)
+
+  @@unique([studentId, subjectId, date, sessionSlot])
+  @@index([subjectId, date])
+  @@index([studentId])
+}
+
+model Assignment {
+  id          Int      @id @default(autoincrement())
+  subjectId   Int
+  title       String
+  description String
+  maxMarks    Float
+  deadline    DateTime
+  fileUrl     String?
+  createdById Int?
+  createdAt   DateTime @default(now())
+
+  subject   Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  createdBy User?   @relation("AssignmentAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+
+  submissions Submission[]
+
+  @@index([subjectId])
+}
+
+model Submission {
+  id            Int              @id @default(autoincrement())
+  assignmentId  Int
+  studentId     Int
+  fileUrl       String?
+  fileName      String?
+  remarks       String?
+  submittedAt   DateTime         @default(now())
+  marksObtained Float?
+  feedback      String?
+  gradedAt      DateTime?
+  status        SubmissionStatus @default(SUBMITTED)
+
+  assignment Assignment     @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  student    StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([assignmentId, studentId])
+  @@index([studentId])
+}
+
+model Quiz {
+  id              Int      @id @default(autoincrement())
+  subjectId       Int
+  title           String
+  description     String?
+  maxMarks        Float    @default(15)
+  durationMinutes Int      @default(15)
+  scheduledFor    DateTime?
+  createdById     Int?
+  createdAt       DateTime @default(now())
+
+  subject   Subject        @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  createdBy User?          @relation("QuizAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  questions QuizQuestion[]
+  attempts  QuizAttempt[]
+
+  @@index([subjectId])
+}
+
+model QuizQuestion {
+  id                 Int    @id @default(autoincrement())
+  quizId             Int
+  question           String
+  options            Json
+  correctOptionIndex Int
+  marks              Float  @default(1)
+  order              Int    @default(0)
+
+  quiz Quiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  @@index([quizId])
+}
+
+model QuizAttempt {
+  id          Int      @id @default(autoincrement())
+  quizId      Int
+  studentId   Int
+  answers     Json
+  score       Float    @default(0)
+  maxScore    Float    @default(0)
+  submittedAt DateTime @default(now())
+
+  quiz    Quiz           @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([quizId, studentId])
+  @@index([studentId])
+}
+
+model InternalMark {
+  id              Int    @id @default(autoincrement())
+  studentId       Int
+  subjectId       Int
+  semester        Int
+  components      Json
+  assignmentTotal Float  @default(0)
+  quizTotal       Float  @default(0)
+  total           Float  @default(0)
+  maxTotal        Float  @default(20)
+  updatedAt       DateTime @updatedAt
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subject Subject        @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, subjectId, semester])
+  @@index([subjectId])
+}
+
+model LabMark {
+  id         Int      @id @default(autoincrement())
+  studentId  Int
+  subjectId  Int
+  components Json
+  total      Float    @default(0)
+  maxTotal   Float    @default(100)
+  updatedAt  DateTime @updatedAt
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subject Subject        @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, subjectId])
+  @@index([subjectId])
+}
+
+model ExamResult {
+  id              Int      @id @default(autoincrement())
+  studentId       Int
+  subjectId       Int
+  semester        Int
+  cat1            Float?
+  cat2            Float?
+  assignmentTotal Float?
+  quizTotal       Float?
+  internalMarks   Float?
+  externalMarks   Float?
+  total           Float?
+  grade           String?
+  gradePoint      Float?
+  publishedAt     DateTime?
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subject Subject        @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, subjectId, semester])
+  @@index([subjectId])
+}
+
+model Note {
+  id          Int      @id @default(autoincrement())
+  subjectId   Int
+  title       String
+  module      String?
+  description String?
+  fileUrl     String?
+  fileType    String?
+  sizeLabel   String?
+  pages       Int?
+  uploadedById Int?
+  createdAt   DateTime @default(now())
+
+  subject    Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  uploadedBy User?   @relation("NoteAuthor", fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([subjectId])
+}
+
+model Notice {
+  id         Int       @id @default(autoincrement())
+  title      String
+  content    String
+  category   String    @default("General")
+  priority   Priority  @default(MEDIUM)
+  authorId   Int?
+  authorName String?
+  createdAt  DateTime  @default(now())
+
+  author User? @relation("NoticeAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+}
+
+model Notification {
+  id        Int              @id @default(autoincrement())
+  userId    Int
+  title     String
+  message   String
+  type      NotificationType @default(NOTICE)
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+}
+
+model SyllabusModule {
+  id         Int    @id @default(autoincrement())
+  subjectId  Int
+  title      String
+  topics     Json
+  completion Int    @default(0)
+  order      Int    @default(0)
+
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@index([subjectId])
+}
+
+model Exam {
+  id        Int        @id @default(autoincrement())
+  subjectId Int
+  title     String
+  date      DateTime
+  startTime String?
+  endTime   String?
+  venue     String?
+  maxMarks  Float      @default(50)
+  type      ExamType   @default(THEORY)
+  status    ExamStatus @default(UPCOMING)
+
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@index([subjectId])
+}
+
+// Revoked JWTs (logout). Kept so POST /auth/logout is a real revocation, not a no-op.
+model RevokedToken {
+  id        Int      @id @default(autoincrement())
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+}

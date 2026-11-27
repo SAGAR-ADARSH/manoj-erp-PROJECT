@@ -1,10 +1,26 @@
 /**
  * MCA Academic Dashboard - Configuration
  * BIT Mesra - Centralized API configuration
+ *
+ * The frontend talks to the Express + Prisma backend in /server.
+ * Start it with:  cd server && npm run dev
  */
 const CONFIG = {
-    API_BASE_URL: "https://api.mca-dashboard.edu/api",
+    // Base URL of the REST API (Express server, see /server)
+    API_BASE_URL: "http://localhost:5000/api/v1",
     API_VERSION: "v1",
+
+    // Where the JWT lives in localStorage. The user object stays under
+    // 'mca_current_user' because the existing pages read that key directly.
+    TOKEN_STORAGE_KEY: "mca_auth_token",
+    USER_STORAGE_KEY: "mca_current_user",
+
+    // Redirect target when the API answers 401
+    LOGIN_PATH: "login.html",
+
+    // Network
+    API_TIMEOUT_MS: 20000,
+
     APP_NAME: "MCA Academic Dashboard",
     COLLEGE_NAME: "Birla Institute of Technology, Mesra",
     COLLEGE_SHORT: "BIT Mesra",
@@ -24,7 +40,8 @@ const CONFIG = {
     INTERNAL_MAX: 20,
     ENDSEM_MAX: 50,
     SEMESTERS: [1, 2, 3, 4],
-    MOCK_DELAY: 400,
-    ENABLE_MOCK_API: true
+    MOCK_DELAY: 0,
+    // Kept for backwards compatibility with older pages; the mock layer is gone.
+    ENABLE_MOCK_API: false
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = CONFIG;
