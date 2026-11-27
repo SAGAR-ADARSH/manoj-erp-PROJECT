@@ -60,6 +60,20 @@ export const teacherDto = (user) => {
   };
 };
 
+export const adminDto = (user) => {
+  if (!user) return null;
+  return {
+    id: user.id,
+    name: user.fullName,
+    fullName: user.fullName,
+    email: user.email,
+    role: 'admin',
+    dept: 'Administration',
+    avatar: initials(user.fullName),
+    phone: user.phone ?? null,
+  };
+};
+
 export const subjectDto = (subject) => {
   if (!subject) return null;
   return {
@@ -229,6 +243,7 @@ export default {
   initials,
   studentDto,
   teacherDto,
+  adminDto,
   subjectDto,
   attendanceDto,
   quizDto,

@@ -1,4 +1,5 @@
 import { prisma } from '../config/prisma.js';
+import { saveFile } from './storage.service.js';
 import AppError from '../utils/AppError.js';
 import {
   ACADEMIC_RULES,
@@ -162,10 +163,11 @@ export const submitAssignment = async (userId, assignmentId, { file, remarks }) 
   }
 
   const isLate = new Date() > assignment.deadline;
+  const stored = await saveFile(file, 'submissions');
   const data = {
     assignmentId: assignment.id,
     studentId: profile.id,
-    fileUrl: `/uploads/submissions/${file.filename}`,
+    fileUrl: stored.url,
     fileName: file.originalname,
     remarks: remarks ?? null,
     submittedAt: new Date(),

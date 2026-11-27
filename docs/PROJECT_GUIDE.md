@@ -11,77 +11,140 @@
 > | Chart types | **4** — bar, line, radar, doughnut (5 chart renderers) |
 > | Font Awesome icons | **57 distinct icons** used |
 > | Distinct CSS properties used | **117** |
-> | Roles | Student (4 demo students) + Teacher (2 faculty) |
-> | Backend / Database | **NONE** — 100% frontend, mock REST adapter |
+> | Roles | Student · Teacher · **Admin** |
+> | Backend / Database | **Node.js + Express 4 + Prisma + PostgreSQL 15** (see §2, §3.1) |
 
 ---
 
 ## 1. What the project is (1-para definition for viva)
 
-A **role-based academic management web application** for MCA students & faculty — built as a pure
-frontend SaaS-style dashboard. It implements real university evaluation rules (**Best 2 of 3 quizzes → 30, Internal → 20, End-Sem → 50, Theory total 100**; Lab = configurable 100; Attendance tracked for 75% eligibility but **adds no marks**; credit-weighted **SGPA/CGPA**). All data flows through a **centralized API layer** (`js/api.js`) designed like a REST client so a real backend can be plugged in by changing one file + `API_BASE_URL` in `js/config.js`.
+A **full-stack, role-based academic ERP** for the MCA department at BIT Mesra. Three portals
+(**Student**, **Teacher**, **Admin**) run on a **vanilla-JS SPA frontend**, which talks over HTTPS to a
+**Node.js + Express REST API** (`/api/v1`) that persists everything in **PostgreSQL through Prisma ORM**.
+It implements real university evaluation rules (**Best 2 of 3 quizzes → 30, Internal → 20, End-Sem → 50,
+Theory total 100**; Lab = configurable 100; attendance tracked for the 75% requirement but **adds no marks**;
+credit-weighted **SGPA/CGPA**), enforced identically in the browser and on the server.
 
-**Why it looks like a real product:** login system, two portals, dark mode, responsive down to 360px, toasts, skeleton loaders, empty/error states, form validations, one-click demo accounts.
+**Why it looks like a real product:** JWT login with revocation, three portals, server-side quiz auto-grading,
+CSV bulk provisioning, S3/R2-or-disk file storage, dark mode, responsive down to 360px, toasts, skeleton
+loaders, empty/error states, and 117 automated tests across the stack.
 
 ---
 
 ## 2. Complete technology stack (exactly what is used)
 
-| # | Technology | Version | Where / How |
-|---|---|---|---|
-| 1 | **HTML5** | — | All 24 pages: `<!DOCTYPE html>`, semantic tags, forms, data-attributes |
-| 2 | **CSS3** | — | 5 files, custom properties, flexbox, grid, media queries, animations |
-| 3 | **JavaScript (ES6+)** | — | 17 modules: async/await, Promises, arrow fns, template literals, spread/destructure, optional chaining, IIFE pattern |
-| 4 | **Bootstrap 5.3.3** | via CDN | Grid (`col-md-6` etc), Modal, Dropdown, Collapse, badges, buttons, form-control, utilities |
-| 5 | **Chart.js 4.4.3** | via CDN | `js/charts.js` — bar, line, radar, doughnut charts |
-| 6 | **Font Awesome 6.5.2** | via CDN | 57 icons via `<i class="fa-solid fa-…">` |
-| 7 | **Google Fonts** | via CDN | `Inter` (body) + `Plus Jakarta Sans` (headings) |
-| 8 | **localStorage (browser Web Storage API)** | — | ONLY 2 keys: `mca_current_user` (session/login) + `mca_db_v2` (mock DB persistence so teacher edits survive reload) |
-| 9 | **Fetch-style Promise adapter (mock REST)** | — | `simulateFetch()` in `api.js` mimics network latency + errors, returns Promises like `fetch()` would |
-| 10 | **Node.js test harness** | (dev only) | `tests/run_tests.js` — **27 assertions / 5 suites** (run it live in class!); `node --check` on all 17 files for syntax |
+**Frontend**
 
-**NOT used (by design / forbidden):** Flask, Django, Express, PHP, Spring, MySQL, MongoDB, PostgreSQL, SQLite, sessionStorage. There is **no server-side code at all**.
+| # | Technology | Where / How |
+|---|---|---|
+| 1 | **HTML5** | 29 pages: semantic tags, forms, data-attributes, `<meta http-equiv="refresh">` redirect wrappers |
+| 2 | **CSS3** | 5 files: custom properties (`--primary`, `[data-theme=dark]`), flexbox, grid, media queries, animations |
+| 3 | **JavaScript (ES6+)** | 19 modules: async/await, fetch, modules-as-IIFE, template literals, optional chaining, FormData |
+| 4 | **Bootstrap 5.3.3** | via CDN — grid, modals, dropdowns, badges, form controls |
+| 5 | **Chart.js 4.4.3** | `js/charts.js` — bar, line, radar, doughnut |
+| 6 | **Font Awesome 6.5.2 / Google Fonts** | icons + Inter / Plus Jakarta Sans |
+| 7 | **localStorage** | only 2 keys: `mca_current_user` (session user) + `mca_auth_token` (JWT) |
+
+**Backend (`/server`)**
+
+| # | Technology | Where / How |
+|---|---|---|
+| 8 | **Node.js 20 (ESM)** | `"type": "module"`, `node --watch` in dev |
+| 9 | **Express 4** | routes → middlewares → controllers → services |
+| 10 | **PostgreSQL 15** | the only source of truth; `docker-compose.yml` for local dev |
+| 11 | **Prisma ORM 5** | 20 models, migrations, `$transaction`, typed client |
+| 12 | **Zod** | every body / query / param validated before it reaches a service |
+| 13 | **jsonwebtoken + bcryptjs** | stateless JWT (12 h) + bcrypt password hashes (10 rounds) |
+| 14 | **Multer** | memory storage → storage abstraction; 10 MB cap; PDF/DOC/DOCX/PNG/JPG |
+| 15 | **AWS SDK v3 (`@aws-sdk/client-s3`)** | S3 / Cloudflare R2 driver for uploads |
+| 16 | **csv-parse** | bulk user provisioning from CSV |
+| 17 | **helmet, cors, express-rate-limit, pino** | headers, CORS policy, throttling, structured logs |
+| 18 | **node:test + supertest** | 59 integration tests against a real PostgreSQL |
 
 ---
 
-## 3. Folder structure (as per submission spec)
+## 3. Folder structure (as built)
 
 ```
-/ (root)
-├── index.html                  ← Landing page (BIT branding, login CTA)
-├── privacy.html              ← honest privacy policy (no server, localStorage only)
-├── terms.html                ← terms: demo disclaimer, no-official-record, OSS attributions
-├── login.html                  ← Fake-auth login portal (Student/Teacher tabs, demo chips)
-├── README.md                   ← Project readme
-├── css/
-│   ├── style.css               ← MAIN design system (432 lines): variables, sidebar, cards, buttons, dark theme
-│   ├── dashboard.css           ← Dashboard extras (hero, quiz-card, gauges, status pills)
-│   ├── responsive.css          ← Breakpoint hardening (<1200 / <992 / <768 / <480 + touch)
-│   ├── student.css             ← Student accent overrides (imports style.css)
-│   └── teacher.css             ← Teacher accent overrides
+/
+├── index.html · login.html · privacy.html · terms.html
+├── student/          # student portal (dashboard.html is the SPA shell + 12 redirect wrappers)
+├── teacher/          # teacher portal (same pattern)
+├── admin/            # admin portal: dashboard.html + users/subjects/enrollments/notices wrappers
+├── css/              # style.css (design system) · dashboard.css · student.css · teacher.css · responsive.css
 ├── js/
-│   ├── config.js               ← CONFIG object: API_BASE_URL, college name, grade map, rules, delay
-│   ├── api.js                  ← API SERVICE LAYER (504 lines): MockDB + simulateFetch + all endpoints
-│   ├── calculations.js         ← PURE business-rule engine (Best-2, totals, SGPA, CGPA, attendance, validation)
-│   ├── charts.js               ← Chart.js renderers (bar/line/radar/doughnut)
-│   ├── app.js                  ← MAIN CONTROLLER (1,540 lines): State, router(setView), all views, forms, auth
-│   ├── subjects.js / quizzes.js / attendance.js / internal.js / …  ← per-module thin API wrappers (10 lines each)
-│   ├── student.js / teacher.js ← role bootstrap helpers
-├── student/
-│   ├── dashboard.html          ← Full student SPA (sidebar 14 views)
-│   └── subjects.html, attendance.html, quiz-marks.html … (12 stub pages → redirect to dashboard view)
-├── teacher/
-│   ├── dashboard.html          ← Full faculty SPA (11 views + student switcher)
-│   └── subjects.html, quizzes.html … (8 stub pages → redirect)
-├── tests/
-│   ├── run_tests.js            ← 32 assertions / 5 suites: data isolation, validations, writes+persist, auth, reload-restore
-│                                run: `node tests/run_tests.js` (27→ now **32 assertions**) + `node tests/view_smoke.test.js` (**12 view-layer assertions** — boots app.js under a DOM stub, clicks the sidebar, asserts real HTML)
-└── docs/ (this guide, VIVA_QA.md, PRESENTATION.md)
+│   ├── config.js     # API_BASE_URL, token storage keys, academic constants
+│   ├── api.js        # fetch client: JWT header, envelope unwrap, FormData, 401 redirect
+│   ├── calculations.js  # pure calculation engine (mirrored on the server)
+│   ├── app.js        # student + teacher controller/rendering
+│   ├── admin.js      # admin controller (KPIs, provisioning, CSV import, enrolment, notices)
+│   └── charts.js · student.js · teacher.js · …  # small helpers
+├── tests/            # live-API frontend suites + harness (boots the real server)
+├── docs/             # this guide, viva Q&A, roadmap, brand rules
+└── server/
+    ├── prisma/       # schema.prisma · migrations/ · seed.js
+    ├── src/
+    │   ├── app.js · server.js
+    │   ├── config/       # env.js (typed env) · prisma.js (single client)
+    │   ├── middlewares/  # auth · validate (Zod) · error · upload (Multer) · rateLimit
+    │   ├── validators/   # Zod schemas (schemas.js, admin.schemas.js)
+    │   ├── routes/       # auth · student · teacher · admin · health
+    │   ├── controllers/  # HTTP layer only (no business logic)
+    │   ├── services/     # business logic + dto.js + storage.service.js
+    │   └── utils/        # AppError · response envelope · jwt · calc (server copy of the rules)
+    ├── tests/        # api.test.js · admin_and_storage.test.js
+    ├── docker-compose.yml · Dockerfile · .env.example
 ```
 
-**Script load order on every dashboard (important — examiner may ask "why this order?"):**
-`config.js → calculations.js → api.js → charts.js → app.js`
-(definitions before consumers; app.js uses all of them.)
+### 3.1 Architecture (3 tiers)
+
+```
+┌──────────────────────────────────────────────────────────────────────────────┐
+│  TIER 1 · PRESENTATION  (browser, static files)                              │
+│                                                                              │
+│  student/dashboard.html   teacher/dashboard.html   admin/dashboard.html      │
+│          │                        │                        │                 │
+│      js/app.js                js/app.js                js/admin.js           │
+│          └────────────┬───────────┴────────────┬───────────┘                 │
+│                  js/calculations.js        js/charts.js                      │
+│                       │                                                      │
+│                  js/api.js  ── fetch() + "Authorization: Bearer <JWT>"       │
+└───────────────────────────────────┬──────────────────────────────────────────┘
+                                    │  HTTPS · JSON / multipart
+┌───────────────────────────────────▼──────────────────────────────────────────┐
+│  TIER 2 · APPLICATION  (Node.js 20 · Express 4 · ESM)                        │
+│                                                                              │
+│  helmet → cors → json/urlencoded → pino-http → rate-limit                    │
+│      │                                                                       │
+│      ├── /api/v1/auth      login · logout(revoke) · me · password            │
+│      ├── /api/v1/student   dashboard · subjects · attendance · assignments   │
+│      │                     quizzes · exams · sgpa-cgpa · notes · notices     │
+│      ├── /api/v1/teacher   subjects · students · attendance/bulk · grading   │
+│      │                     marks · quizzes · notes · notices · syllabus      │
+│      ├── /api/v1/admin     dashboard · users · import-csv · subjects         │
+│      │                     enrollments/bulk · notices                        │
+│      └── /api/v1/health    SELECT 1 round-trip                               │
+│                                                                              │
+│  route → validate(Zod) → authenticateToken → authorizeRole → controller      │
+│        → service (business rules, Prisma) → dto.js → {success,data,message}  │
+│                                                                              │
+│  storage.service.js  ──► STORAGE_DRIVER=local → /uploads                     │
+│                      └─► STORAGE_DRIVER=s3    → AWS S3 / Cloudflare R2       │
+└───────────────────────────────────┬──────────────────────────────────────────┘
+                                    │  Prisma Client (connection pool)
+┌───────────────────────────────────▼──────────────────────────────────────────┐
+│  TIER 3 · DATA  (PostgreSQL 15)                                              │
+│                                                                              │
+│  User ─┬─ StudentProfile ─┬─ Enrollment ── Subject ── TeacherProfile(User)   │
+│        │                  ├─ Attendance (unique student+subject+date+slot)   │
+│        │                  ├─ Submission ── Assignment                        │
+│        │                  ├─ QuizAttempt ── Quiz ── QuizQuestion (answer key)│
+│        │                  ├─ InternalMark · LabMark · ExamResult             │
+│        │                  └─ Note · Notice · Notification · Exam             │
+│        └─ TeacherProfile                                                     │
+│  RevokedToken (logout blacklist)                                             │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
 
 ---
 
@@ -213,7 +276,7 @@ Toggle swaps `data-theme` attribute on `<html>` → variable overrides apply. Ke
 | `async` / `await` | 33 / 62 | every loader: `const subjects = await API.getSubjects(…)` |
 | `Promise` / `Promise.all` | 37 / **17** | parallel data fetch per view: `Promise.all([getSubjects, getAttendance, getQuizzes…])` |
 | Object/array **destructuring** | many | `const [subjects, students] = await Promise.all([...])` |
-| **Spread `...`** | heavy | `{ ...MockDB.students[idx], ...payload }`, `[...MockDB.attendance]` |
+| **Spread `...`** | heavy | `{ ...submission, assignmentId: a.id }`, `[...rows].sort(...)`, DTO merging in `services/dto.js` |
 | **Optional chaining `?.`** | 16 | `internal?.components || []` |
 | Nullish-default via `||` | everywhere | `e.message \|\| 'Network error'` |
 | Ternaries | everywhere | status pill colors: `status==='checked' ? '#dcfce7' : …` |
@@ -221,13 +284,13 @@ Toggle swaps `data-theme` attribute on `<html>` → variable overrides apply. Ke
 | **IIFE + closures (module pattern)** | 1 | entire `app.js` wrapped: `(function(){ … const State = {…} })()` — nothing leaks to global scope except explicit `window.setView` etc |
 | Array methods | map **79**, filter **60**, find **54**, reduce 9, forEach 30, join 54, push 22, slice, sort | `semSubjects.map(s => …)`, `attendance.filter(a=>a.studentId===id)` |
 | String methods | toLowerCase 21, includes 10, split 8, trim 10 | search matching |
-| `JSON.parse/stringify` | 4+ | localStorage persistence (deep clone in simulateFetch) |
+| `JSON.parse/stringify` | 4+ | reading the stored session, cloning API payloads |
 | `Math` | 44 | percentages, rounding, random demo-variation |
 | `Date`, `toLocaleDateString('en-IN')` | 8 / 2 | `15 Sept 2024` Indian format |
 | `new Set` | 1 | `submittedIds` — O(1) lookup for pending-assignment calc |
 | `Object.assign` | 2 | DB record updates |
-| `FormData` | 4 | reading modal forms |
-| `localStorage API` | 25 | 2 keys only (session + mock DB) |
+| `FormData` | 7 | reading modal forms **and** multipart uploads (`file` field) |
+| `localStorage API` | 6 | 2 keys only: `mca_auth_token` (JWT) + `mca_current_user` |
 | `setTimeout` | 11 | simulated latency, chart-after-paint, toast auto-hide |
 
 ### 6.2 DOM & events
@@ -238,25 +301,42 @@ Toggle swaps `data-theme` attribute on `<html>` → variable overrides apply. Ke
 - View **router**: `setView(name)` toggles `.d-none` on `data-view` sections + active nav state — a **client-side SPA pattern without a framework**
 
 ### 6.3 API layer pattern (the heart — explain this confidently)
-```
-UI (app.js)  →  API object (api.js)  →  simulateFetch(Promise + latency)  →  MockDB (arrays = "tables")
-                       ↑
-              config.API_BASE_URL = 'https://api.mca-dashboard.edu/api'
-```
-- `simulateFetch()` = mini network simulator: **delay 400–700ms**, deep-clone response (`JSON.parse(JSON.stringify(data))` — clients can't mutate the DB), random failure rate for testing error states
-- All functions return **Promises with the same shape as `fetch().then(r=>r.json())`** → to go live you replace ONE helper:
-  ```js
-  // production version of the same adapter
-  async function httpFetch(path, opts){ const r = await fetch(CONFIG.API_BASE_URL + path, opts); if(!r.ok) throw {status:r.status}; return r.json(); }
-  ```
-  This is the classic **adapter/middleware pattern** — great viva answer for "how do you connect a real backend?"
 
-### 6.4 Endpoints implemented in `api.js` (name → what it does)
-**Read:** `getStudent, getStudents, getTeachers, getSubjects, getSubject, getAttendance, getQuizzes(=getAssessments), getInternals, getInternal, getEndSems, getEndSem, getLabMarks, getAssignments, getSubmissions, getExams, getNotices, getNotes, getSyllabus, getNotifications, getProgress, getMarks (aggregates 4 sources), search (across subjects/assignments/notes/notices)`
-**Write:** `createSubject, updateSubject, deleteSubject, updateAttendance, updateQuiz, updateInternal, updateEndSem, updateLabMarks, createAssignment, createSubmission, gradeSubmission`
+```
+UI (app.js / admin.js)  →  API object (api.js)  →  request()  →  fetch()  →  Express  →  Prisma  →  PostgreSQL
+```
 
-**Teacher marks UI mapping:** Quizzes 0–15 → `updateQuiz` (each quiz tile), Internals → `updateInternal` (config page), **End-Sem 0–50 → `updateEndSem` — entry strip at the bottom of every theory card in Teacher → “Quizzes & End-Sem” (scoped to the student selected in the top-right switcher; shows live `Best2 + Internal + EndSem = x/100` + grade point; badge flips *not entered → saved*).**
-**Auth:** `authenticate(identifier, role, pwd)` (email/roll/name match), `login(id)`, `getCurrentUser()`, `logout()`
+One helper does all the plumbing:
+
+```js
+async function request(path, { method = 'GET', body, query, form } = {}) {
+  const headers = { Accept: 'application/json' };
+  if (getToken()) headers.Authorization = `Bearer ${getToken()}`;   // JWT
+  const config = { method, headers };
+  if (form) config.body = form;                                     // browser sets the boundary
+  else if (body) { headers['Content-Type'] = 'application/json'; config.body = JSON.stringify(body); }
+
+  const res = await fetch(`${BASE_URL}${path}${buildQuery(query)}`, config);
+  const payload = await res.json().catch(() => null);
+
+  if (res.status === 401) { clearSession(); redirectToLogin(); throw apiError(401, payload); }
+  if (!res.ok || payload?.success === false) throw apiError(res.status, payload);
+
+  return payload.data;        // unwrap { success, data, message }
+}
+```
+
+Why it matters (say this): **one place** adds the token, **one place** unwraps the envelope, **one place**
+turns `{success:false,error:{code,message,details}}` into a JS `Error` with `.status`, and **one place**
+handles an expired session. Every screen keeps calling the same method names it always did
+(`API.getSubjects()`, `API.getAttendance()`), so the backend could be swapped without touching the UI.
+
+### 6.4 Endpoints exposed by `js/api.js`
+
+**Student:** `getDashboard, getSubjects, getSubject, getAttendance, getAssignments, createSubmission, getQuizzes, getExams, getSgpaCgpa, getMarks, getNotes, getNotices, getSyllabus, getProgress, getNotifications, updateProfile`
+**Teacher:** `getStudents, createSubject, updateSubject, deleteSubject, getAttendance, updateAttendance, markAttendance, getQuizzes, updateQuiz, getInternals, updateInternal, getEndSems, updateEndSem, getLabMarks, updateLabMarks, getAssignments, createAssignment, getSubmissions, gradeSubmission`
+**Admin:** `adminDashboard, adminUsers, adminCreateUser, adminSetUserStatus, adminImportCsv, adminSubjects, adminCreateSubject, adminAssignTeacher, adminBulkEnroll, adminNotices, adminCreateNotice, adminDeleteNotice, csvTemplate`
+**Auth:** `authenticate(identifier, role, password)` → `POST /auth/login`, `logout()` → `POST /auth/logout` (revokes the JWT), `getCurrentUser()` (local session), `me()`, `changePassword()`
 
 ### 6.5 Validation rules (client + "server" both — examiner loves this)
 | Rule | Where enforced |
@@ -269,7 +349,7 @@ UI (app.js)  →  API object (api.js)  →  simulateFetch(Promise + latency)  �
 | Attended > 0 total classes guard, `isFinite` guards | NaN-safety in attendance math |
 
 ### 6.6 Security conscious practice (say this in viva!)
-Every piece of data rendered into HTML passes through **`esc()` — an HTML-escaping function** (`& < > " '` → entities) plus `escAttr()` for attributes → **XSS protection**, even though the data is local. Also `title` attributes sanitized. localStorage stores only the session user, never "trusted" data (in a real system the server decides).
+Every piece of data rendered into HTML passes through **`esc()` — an HTML-escaping function** (`& < > " '` → entities) plus `escAttr()` for attributes → **XSS protection**, now that data really does come from a server and from other users' input (names, notices, remarks). The client also never decides authorisation: it hides UI it should not show, but the server re-checks the JWT and the role on every request.
 
 ---
 
@@ -294,19 +374,27 @@ Every piece of data rendered into HTML passes through **`esc()` — an HTML-esca
 
 ---
 
-## 8. Login / multi-user / persistence design (final evolution)
+## 8. Login, sessions & persistence (how it really works)
 
-- `login.html`: role tabs, identifier (email **or roll no. or first name**), password (fake — any non-empty), one-click demo chips; `?role=` deep-link; "Continue as" banner if already logged in
-- Session: user object in `localStorage['mca_current_user']`; **portal guard** — if logged-in role ≠ page role, red banner links to correct portal; role decided by the **page** (`window.ROLE`), never trust storage alone
-- **Mock DB persistence**: every write calls `MockDB.persist()` → JSON in `localStorage['mca_db_v2']` → **survives reload**, shared across both portals in the same browser — so teacher edits genuinely change what that student sees. `loadPersisted()` restores on boot.
-- Data model: 4 students, 2 teachers, 8 subjects, **32 attendance records (every student × every subject)**, 56 quiz marks, per-student internals/endsems/labs, assignments + submissions keyed by studentId
-- Multiple people can demo on one machine: logout/login switches account; **each browser is its own "classroom"** (no server = no cross-device sync — state this as an honest limitation + future work)
+- `login.html`: role tabs (student / teacher) + an **Administrator** demo chip; identifier = email **or**
+  roll number **or** employee id; password checked against the bcrypt hash in PostgreSQL.
+- **Login** → `POST /api/v1/auth/login` → server returns `{ token, user }`. The browser stores the JWT in
+  `localStorage['mca_auth_token']` and the user object in `localStorage['mca_current_user']`.
+- **Every request** carries `Authorization: Bearer <token>`; `authenticateToken` verifies the signature,
+  checks expiry, and looks the token hash up in `RevokedToken` so a logged-out token cannot be replayed.
+- **Portal guard**: each page sets `window.ROLE`; if the stored user's role does not match the portal the
+  page shows a banner with a link to the correct one, and an `ADMIN` session is redirected to
+  `/admin/dashboard.html`.
+- **Persistence**: everything lives in PostgreSQL — teacher edits, submissions, attendance, marks. Two
+  different laptops hitting the same API see the same data (the old localStorage mock is gone).
+- **Data model**: 4 students, 2 teachers, 1 admin, 8 subjects, 736 attendance sessions, 22 quizzes with
+  answer keys, internal/lab/end-sem marks, 6 assignments + submissions, notes, notices and notifications.
 
 ---
 
 ## 9. UX features list (things to SHOW during presentation)
 
-1. Skeleton loaders (shimmer) while `await`ing mock API → loading states
+1. Skeleton loaders (shimmer) while `await`ing the REST API → loading states
 2. Empty state + Error state + **Retry** button on every view
 3. Toast notifications (success/error, auto-dismiss 3.8s, manual close)
 4. Bootstrap modals: Add Subject, Create Assignment, Submit file, Grade, Attendance
@@ -339,13 +427,12 @@ Every piece of data rendered into HTML passes through **`esc()` — an HTML-esca
 
 | Limitation | Future work |
 |---|---|
-| No real backend; localStorage is per-browser | Flask/Django REST + JWT auth; swap `simulateFetch`→`fetch` |
-| File upload only records filename | multipart upload to object storage |
-| Password not verified (demo) | bcrypt + session cookies |
-| Single section (Sem-1 batch) | multi-batch, admin role, CSV import of students |
-| No email/SMS alerts | notification service |
-| Offline demo = no CDN styles | self-host libs for air-gapped viva |
+| Single section / single department (MCA, CA dept) | multi-department tenancy (`departmentId` on every scoped table) |
+| No refresh-token rotation (12 h JWT + logout blacklist) | short-lived access token + refresh token in an httpOnly cookie |
+| Uploads default to local disk in dev | set `STORAGE_DRIVER=s3` for R2/S3 (already implemented, tested with a mocked client) |
+| No email/SMS delivery — notifications are in-app rows | transactional email (SES/SendGrid) + cron digests |
+| Demo passwords (`1234`) on seeded accounts | force password change on first login |
+| No audit log of admin actions | append-only `AuditLog` table + admin activity screen |
+| Frontend still needs the Bootstrap/Chart.js CDNs | self-host the assets for an air-gapped viva |
 
 ---
-
-*Files: full inventory in §3. This doc auto-derived from `grep` scans of the actual repo on 21-09-2025 — every number above is verifiable by running the commands in `docs/` companion scripts or `wc -l`.*

@@ -51,6 +51,15 @@ const teachers = [
   },
 ];
 
+const admins = [
+  {
+    id: 1,
+    name: 'System Administrator',
+    email: 'admin@erp.edu',
+    phone: '+91 651 227 5400',
+  },
+];
+
 const subjects = [
   { id: 1, code: 'MCA-DBMS', name: 'Database Management System', credits: 4, semester: 1, type: 'THEORY', color: '#c8102e', teacherId: 501 },
   { id: 2, code: 'MCA-DSA', name: 'Data Structures & Algorithms', credits: 4, semester: 1, type: 'THEORY', color: '#9f1239', teacherId: 502 },
@@ -195,6 +204,19 @@ async function main() {
             designation: teacher.designation,
           },
         },
+      },
+    });
+  }
+
+  for (const admin of admins) {
+    await prisma.user.create({
+      data: {
+        id: admin.id,
+        email: admin.email,
+        passwordHash,
+        role: 'ADMIN',
+        fullName: admin.name,
+        phone: admin.phone,
       },
     });
   }
@@ -550,6 +572,7 @@ async function main() {
 
   const counts = {
     users: await prisma.user.count(),
+    admins: await prisma.user.count({ where: { role: 'ADMIN' } }),
     subjects: await prisma.subject.count(),
     attendance: await prisma.attendance.count(),
     quizzes: await prisma.quiz.count(),
@@ -560,7 +583,10 @@ async function main() {
   };
 
   console.log('Seed complete:', counts);
-  console.log(`Demo login: manoj.das@bitmesra.ac.in / ${DEMO_PASSWORD} (student), rajesh.kumar@bitmesra.ac.in / ${DEMO_PASSWORD} (teacher)`);
+  console.log(
+    `Demo logins (password ${DEMO_PASSWORD}): ` +
+      'manoj.das@bitmesra.ac.in (student), rajesh.kumar@bitmesra.ac.in (teacher), admin@erp.edu (admin)',
+  );
 }
 
 main()

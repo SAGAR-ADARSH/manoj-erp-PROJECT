@@ -454,6 +454,102 @@
             return { subjects, assignments, notes, notices };
         },
 
+        // ---- admin portal ---------------------------------------------------
+        adminDashboard: () => request('/admin/dashboard'),
+
+        adminUsers: (filters = {}) => request('/admin/users', { query: filters }),
+
+        adminCreateUser: (payload) =>
+            request('/admin/users', {
+                method: 'POST',
+                body: {
+                    role: String(payload.role || 'student').toLowerCase(),
+                    email: payload.email,
+                    fullName: payload.fullName,
+                    ...(payload.password ? { password: payload.password } : {}),
+                    ...(payload.phone ? { phone: payload.phone } : {}),
+                    ...(payload.department ? { department: payload.department } : {}),
+                    ...(payload.role && String(payload.role).toLowerCase() === 'student'
+                        ? {
+                            rollNumber: payload.rollNumber,
+                            semester: Number(payload.semester),
+                            ...(payload.section ? { section: payload.section } : {}),
+                            ...(payload.batchYear ? { batchYear: payload.batchYear } : {})
+                        }
+                        : { employeeId: payload.employeeId, ...(payload.designation ? { designation: payload.designation } : {}) })
+                }
+            }),
+
+        adminSetUserStatus: (id, isActive) =>
+            request(`/admin/users/${id}/status`, { method: 'PATCH', body: { isActive: Boolean(isActive) } }),
+
+        /** Uploads a CSV of students or teachers (multipart). */
+        adminImportCsv: (file, role) => {
+            const form = new FormData();
+            form.append('file', file, file.name || 'import.csv');
+            if (role) form.append('role', String(role).toLowerCase());
+            return request('/admin/users/import-csv', { method: 'POST', form });
+        },
+
+        adminSubjects: (filters = {}) => request('/admin/subjects', { query: filters }),
+
+        adminCreateSubject: (payload) =>
+            request('/admin/subjects', {
+                method: 'POST',
+                body: {
+                    code: payload.code,
+                    name: payload.name,
+                    credits: Number(payload.credits),
+                    semester: Number(payload.semester),
+                    type: (payload.type || 'theory').toLowerCase(),
+                    ...(payload.teacherId ? { teacherId: Number(payload.teacherId) } : {}),
+                    ...(payload.department ? { department: payload.department } : {})
+                }
+            }),
+
+        adminAssignTeacher: (subjectId, teacherId) =>
+            request(`/admin/subjects/${subjectId}/assign`, {
+                method: 'PATCH',
+                body: { teacherId: teacherId ? Number(teacherId) : null }
+            }),
+
+        adminBulkEnroll: (payload) =>
+            request('/admin/enrollments/bulk', {
+                method: 'POST',
+                body: {
+                    subjectId: Number(payload.subjectId),
+                    ...(payload.semester ? { semester: Number(payload.semester) } : {}),
+                    ...(payload.studentIds && payload.studentIds.length
+                        ? { studentIds: payload.studentIds.map(Number) }
+                        : {}),
+                    ...(payload.academicYear ? { academicYear: payload.academicYear } : {})
+                }
+            }),
+
+        adminNotices: (filters = {}) => request('/admin/notices', { query: filters }),
+
+        adminCreateNotice: (payload) =>
+            request('/admin/notices', {
+                method: 'POST',
+                body: {
+                    title: payload.title,
+                    content: payload.content,
+                    ...(payload.category ? { category: payload.category } : {}),
+                    ...(payload.priority ? { priority: String(payload.priority).toUpperCase() } : {})
+                }
+            }),
+
+        adminDeleteNotice: (id) => request(`/admin/notices/${id}`, { method: 'DELETE' }),
+
+        /** CSV template used by the bulk-import panel (data:text/csv download). */
+        csvTemplate: (role = 'student') =>
+            String(role).toLowerCase() === 'teacher'
+                ? 'email,fullName,employeeId,department,designation\n'
+                    + 'anjali.rao@bitmesra.ac.in,Dr. Anjali Rao,EMP-CA-503,Computer Applications,Assistant Professor\n'
+                : 'email,fullName,rollNumber,department,semester,section,batchYear\n'
+                    + 'rahul.verma@bitmesra.ac.in,Rahul Verma,MCA/2024/021,Computer Applications,1,A,2024-26\n'
+                    + 'sneha.iyer@bitmesra.ac.in,Sneha Iyer,MCA/2024/022,Computer Applications,1,A,2024-26\n',
+
         // ---- internals exposed for tests / debugging ------------------------
         _request: request,
         _clearSession: clearSession,

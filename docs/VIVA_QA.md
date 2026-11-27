@@ -1,5 +1,6 @@
 # Viva Question Bank — MCA Academic Dashboard
-### 70 questions the sir is most likely to ask, with short speakable answers.
+### 77 questions the sir is most likely to ask, with short speakable answers.
+### Sections A and A2 are the full-stack ones — everything below them is still frontend detail.
 **Tip:** answer 2–3 lines max, then offer to show it live ("I can demonstrate?"). Answers below are phrased in the exact English you can speak.
 
 ---
@@ -7,34 +8,59 @@
 ## A. Project & Architecture (asked first 90% of the time)
 
 **Q1. What is your project?**
-> It's a role-based academic management dashboard for MCA — student and teacher portals — implementing our college's evaluation rules: best two of three quizzes out of thirty, internal marks out of twenty, end-semester out of fifty, lab components out of a hundred, attendance eligibility at seventy-five percent, and credit-weighted SGPA and CGPA. It's a complete frontend built on HTML5, CSS3, ES6 JavaScript, Bootstrap 5 and Chart.js, talking to a centralized API layer.
+> A full-stack, role-based academic ERP for the MCA department. Three portals — student, teacher and admin — run on a vanilla-JS SPA frontend, which calls a Node.js + Express REST API at `/api/v1`; everything is stored in PostgreSQL through Prisma. It implements our evaluation rules: best two of three quizzes out of thirty, internal out of twenty, end-semester out of fifty, lab components out of a hundred, seventy-five percent attendance eligibility, and credit-weighted SGPA and CGPA.
 
-**Q2. Which backend/database did you use?**
-> None — and that's the design. The assignment is frontend-only. I built a centralized API service layer in `js/api.js` that exposes REST-style functions — getSubjects, updateAttendance, gradeSubmission — backed by an in-memory JSON store with simulated network latency. Swapping in a real Flask/Django API means changing one function and the base URL in `js/config.js`; the UI doesn't change at all. That separation is the point of the architecture.
+**Q2. Which backend and database did you use?**
+> Node.js 20 with Express 4 in ES modules, PostgreSQL 15, and Prisma ORM for schema, migrations and typed queries. The API is layered — routes, then Zod validation, then controllers, then services, then Prisma — so HTTP concerns never mix with business rules. Auth is JWT with bcrypt password hashes; uploads go through an abstraction that writes to local disk or S3/R2 depending on one environment variable.
 
-**Q3. Then how does data persist / what is this localStorage?**
-> I'm not storing academic logic in localStorage — calculations always run through the API layer. I use exactly two localStorage keys: one for the login session, and one to persist the mock database, so when a teacher edits attendance and reloads, the student portal shows it. It simulates what a server database would do.
+**Q3. How does data persist?**
+> In PostgreSQL — there is no browser-side database any more. The browser keeps exactly two keys: the JWT in `mca_auth_token` and the display user in `mca_current_user`. Every read and write is an HTTP request, so a teacher's edit is visible to that student on any device.
 
 **Q4. Explain your file/folder structure.**
-> `index.html` landing and `login.html`; `css/` has a 430-line design-system `style.css` with CSS variables, plus dashboard and responsive layers; `js/` is split by concern — `config.js` constants, `api.js` service layer, `calculations.js` pure business rules, `charts.js` Chart.js renderers, `app.js` the controller/router — and `student/` `teacher/` folders hold each portal. Script order is config → calculations → api → charts → app, so every dependency loads before its consumer.
+> Frontend: `index.html` and `login.html` at the root; `student/`, `teacher/` and `admin/` hold one SPA shell each plus redirect wrappers; `css/` has the design system and portal layers; `js/` is split by concern — `config.js`, `api.js` (fetch client), `calculations.js` (pure rules), `app.js` (student/teacher controller), `admin.js`, `charts.js`. Backend: `server/src` with `config/`, `middlewares/`, `validators/`, `routes/`, `controllers/`, `services/`, `utils/`; `server/prisma` with the schema, migrations and seed; `server/tests` for integration tests.
 
 **Q5. What is an API? What is REST?**
-> An API is a contract between two software components — here, UI and data layer. REST is an architectural style: resources identified by URLs, operations mapped to HTTP verbs (GET reads, POST creates, PUT updates, DELETE removes), stateless, JSON payloads. My mock mirrors that — `API.getAttendance({studentId})` returns a Promise of JSON and `updateAttendance` returns 404/400-style errors.
+> An API is a contract between two components — here, the UI and the data layer. REST is a style: resources are URLs, operations are HTTP verbs, the server is stateless, and payloads are JSON. My API is literally that: `GET /api/v1/student/attendance`, `POST /api/v1/teacher/attendance/bulk`, `PATCH /api/v1/admin/users/:id/status`, each answering with `{success, data, message}` or `{success:false, error:{code, message, details}}`.
 
 **Q6. What is `API_BASE_URL` used for?**
-> It's a single configuration constant in `config.js`. Every endpoint conceptually hangs under it, so moving from mock to a deployed server or changing environments is a one-line change, not a code hunt.
+> It is the single constant in `config.js` that points at `http://localhost:5000/api/v1` in development. Every call is built from it, so moving to a deployed host is one line — and the server also serves the frontend, so there is no CORS problem in the demo.
 
 **Q7. Difference between fetch and axios? What did you use?**
-> Both are Promise-based HTTP clients; axios adds interceptors, automatic JSON transform, timeouts and better error objects in a wrapper. I used the structure of `fetch` with a Promise adapter. I didn't need a dependency, and the spec said fetch or axios.
+> Both are Promise-based clients; axios adds interceptors and automatic transforms. I used native `fetch` wrapped in one `request()` helper, which gives me the same benefits without a dependency: it attaches the JWT, serialises JSON, passes `FormData` through untouched so the browser sets the multipart boundary, unwraps the envelope, and turns any non-2xx into a typed `Error`.
 
 **Q8. What happens step-by-step when the student dashboard loads?**
-> Login stored the session → `app.js` IIFE boots on DOMContentLoaded → reads the persisted user, decides portal role → calls `setView('dashboard')` → dashboard fires `Promise.all` of eleven API calls → skeleton loaders show → data arrives → pure functions in `calculations.js` compute Best-2, totals, SGPA → HTML strings injected, Chart.js renders from same data → listeners bound. If any call fails, catch renders an error card with a Retry button.
+> The page checks the stored session, then `app.js` boots, calls `setView('dashboard')`, which fires a `Promise.all` of API calls with the JWT attached. The server verifies the token, checks the role, queries PostgreSQL through Prisma, maps rows to DTOs and returns the envelope. The browser unwraps `data`, runs the same pure calculation functions for Best-2, totals and SGPA, renders the HTML, and Chart.js draws from the same numbers. Any failure shows an error card with Retry.
 
 **Q9. Is this a SPA?**
-> It behaves like one: no page reloads on navigation — `setView()` swaps sections by `data-view` attributes and re-runs loaders, like a router in a single-page app, but hand-written without a framework.
+> Yes — per portal. Navigation never reloads the page: `setView()` swaps sections by `data-view` and re-runs loaders. The only real navigations are login and logout.
 
 **Q10. What design patterns did you use?**
-> Module pattern — entire app is an IIFE keeping state private with closures; observer-ish event listeners on forms; adapter — `simulateFetch` isolates the transport so the backend is swappable; repository pattern — all data access funnels through the API object, nothing else touches MockDB; DTO-ish aggregation in `getMarks` combining four endpoints.
+> Layered architecture on the server (route → validate → controller → service → repository via Prisma); DTO mappers so the database shape never leaks to the UI; a repository-style API object on the client so only `api.js` knows about HTTP; the adapter pattern for storage (`local` vs `s3` behind `saveFile`/`deleteFile`); the module pattern with closures for the frontend controllers; and a single error type (`AppError`) funnelled through one error middleware.
+
+---
+
+## A2. Backend, security & data integrity (the follow-ups that decide the grade)
+
+**QB1. How does JWT authentication work here?**
+> `POST /auth/login` verifies the password with `bcrypt.compare`, then signs a token containing the user id, role and email with `JWT_SECRET`, expiring in twelve hours. The browser stores it and sends `Authorization: Bearer <token>` on every call. The `authenticateToken` middleware verifies the signature, catches expiry separately so the user sees "session expired", then loads the user from the database — so a deleted or disabled account is rejected even with a valid token.
+
+**QB2. JWT is stateless — how do you log out?**
+> I keep a revocation list. `POST /auth/logout` stores a SHA-256 hash of the token in the `RevokedToken` table with its expiry time; `authenticateToken` rejects any token whose hash is present. Only the hash is stored, never the token itself. The client also clears the two localStorage keys, but the server-side revocation is what actually kills the session — the integration test logs out and then proves the same token now returns 401.
+
+**QB3. How is role-based access control enforced?**
+> In two layers. Route level: `/student/*` is wrapped with `authorizeRole('STUDENT')` and `/teacher/*` with `authorizeRole('TEACHER','ADMIN')`, and `/admin/*` with `authorizeRole('ADMIN')` — so a student token on a teacher route gets 403 before any handler runs. Resource level: even inside the teacher routes, `assertSubjectOwnership` checks `subject.teacherId === req.user.id`, so teacher A cannot grade a submission or mark attendance for teacher B's subject — the test asserts exactly that 403. Students are scoped the same way: every student query is filtered by the student profile resolved from the token, never from a client-supplied id.
+
+**QB4. Where do you use transactions, and why?**
+> Two places that must be all-or-nothing. Bulk attendance marking: each student's row is an `upsert` on the unique key `(studentId, subjectId, date, sessionSlot)` inside one `$transaction`, so re-submitting the same sheet updates instead of duplicating, and a bad row rolls the whole sheet back. Admin provisioning: creating a user plus its `StudentProfile` or `TeacherProfile` happens in one `$transaction`, so you can never end up with an account that has no profile. CSV import validates every row first, then inserts the valid set in a single transaction and reports the rejects — `createdCount`, `skippedCount`, `errors`.
+
+**QB5. How do SGPA and CGPA stay consistent between the preview and the database?**
+> The formulas exist twice on purpose: `js/calculations.js` for instant UI preview, and `server/src/utils/calc.js` for persistence. They are line-for-line the same — same inclusive grade buckets, same two-decimal rounding, same "best two of three" exclusion. The server is the authority: exam results store `total`, `grade` and `gradePoint` computed at write time, and `GET /student/sgpa-cgpa` recomputes SGPA as Σ(credit × gradePoint) / Σ(credits) and CGPA credit-weighted across semesters. My test suite recomputes both independently from raw marks and asserts equality, and the frontend suite does the same against the live API.
+
+**QB6. What happens if a request is invalid or the database rejects it?**
+> Zod validates body, query and params before the controller runs and returns 422 with per-field details. Anything the service throws is an `AppError` with a status and a code. One global error middleware maps Prisma `P2002` to a 409 duplicate, `P2003` to a 400 foreign-key error, `P2025` to a 404, Multer errors to 400/413, and JWT errors to 401 — always in the same envelope, never leaking a stack trace in production.
+
+**QB7. How do uploads work?**
+> Multer holds the file in memory, checks size and type (PDF/DOC/DOCX/PNG/JPG, 10 MB), then `storage.service.js` decides where it goes: `STORAGE_DRIVER=local` writes to `/uploads/<folder>/<uuid>-<name>` and returns that path; `STORAGE_DRIVER=s3` uploads the buffer to S3 or Cloudflare R2 and returns the public URL. File names are sanitised and keys are UUID-prefixed, so path traversal is impossible. The same service deletes files, and the S3 path is unit-tested with a mocked client.
 
 ---
 
@@ -163,7 +189,7 @@
 > `map` transforms arrays — subjects array to card HTML (79 uses); `filter` selects — assignments matching search (60); `find` locates one — subject by id (54); `reduce` aggregates — internal component maxMarks summing to twenty.
 
 **Q49. Destructuring & spread — used where?**
-> `const [subjects, students] = await Promise.all(…)` array destructuring; spread for immutable updates `{...rec, ...payload}` and shallow copies `[...MockDB.attendance]` — deep clone via JSON for API responses so a view mutation can't corrupt the database.
+> `const [subjects, students] = await Promise.all(…)` array destructuring; spread to merge DTOs and build request bodies `{...payload, subjectId}`; `[...rows].sort(...)` to sort without mutating the response array the UI still holds.
 
 **Q50. What is optional chaining?**
 > `internal?.components || []` — returns undefined instead of throwing when a link is missing. Prevents "cannot read property" crashes when a student has no internal record yet — exactly my case with new students.
@@ -184,13 +210,13 @@
 > Single choke-point `esc()` mapping `& < > " '` to entities before ANY dynamic string enters HTML, plus `escAttr` for attribute contexts. Even local data passes through it — the discipline that matters in real apps with user input.
 
 **Q56. JSON — what and where?**
-> JavaScript Object Notation — text format for data exchange. `JSON.stringify` persists mock DB to localStorage; `JSON.parse` restores and deep-clones API responses; `fetch` would `response.json()` in production.
+> JavaScript Object Notation — text format for data exchange. `JSON.stringify` builds request bodies, `JSON.parse` reads the stored session, and `response.json()` parses the API envelope before I unwrap `data`.
 
 **Q57. localStorage vs sessionStorage?**
-> Both same-origin string stores. Local persists until cleared, shared across tabs of the browser; session dies with the tab and needs an extra tab check for login. I chose local for the two keys; sessionStorage banned by spec — moot.
+> Both are same-origin string stores. Local persists until cleared and is shared across tabs; session dies with the tab. I use localStorage for the JWT and the display user so a refresh does not log the user out — and the token is short-lived plus revocable server-side, which is what actually protects the session.
 
 **Q58. What happens if your API "fails"?**
-> `simulateFetch` has an error-rate dial; real failures flow through Promise rejection to the loader's catch, showing an error card with the message and a Retry button that re-invokes the same async loader — no dead UI.
+> Every failure becomes a rejected Promise with `.status`, `.code` and `.details`. The loader's catch renders an error card with the server's message and a Retry button that re-invokes the same loader — no dead UI. A 401 is special: the session is cleared and the user is sent to the login page.
 
 **Q59. How would you add authentication for real?**
 > Server-side: POST credentials → hashed-password check (bcrypt) → signed JWT/session cookie; API adapter adds an auth header to every request; my logout clears storage. Never trust a client-side flag — my portal guard already shows the pattern: role is validated against page context.
@@ -234,7 +260,7 @@
 > Offline, in the classroom — that's the product definition: the website never asks students to attempt a quiz; it displays marks the faculty enters through the teacher portal, auto-computing Best-2 and totals instantly for the student portal.
 
 **Q70. Multi-user demo story?**
-> Teacher edits Priya's DBMS attendance 29/30 → `updateAttendance` validates, MockDB mutates, `persist()` writes `mca_db_v2`. Student logs in as Priya on the same machine → same page reads the persisted store → shows 96.7% eligible. Cross-device needs a real DB — first item in future scope.
+> Teacher opens Priya's attendance sheet, sets 29 of 30 → `PATCH /teacher/attendance/aggregate` reconciles the underlying session rows in a transaction. Priya logs in from any device → `GET /student/attendance` aggregates those rows → 96.7%, requirement met. Two different laptops see the same numbers because the database is the single source of truth.
 
 ---
 
@@ -245,13 +271,13 @@
 
 | If sir asks… | You say |
 |---|---|
-| "You cheated — no backend?" | "Backend is out of scope for this submission by design; the entire data contract is already REST-shaped — here's the one function to swap" (open `api.js simulateFetch`) |
+| "Where is the backend?" | "`/server` — Express 4 with Prisma on PostgreSQL. Here is `/api/v1/health` hitting the database, and here is a failing login returning 401 in the standard error envelope" |
 | "Is this responsive? Prove it." | F12 → iPhone SE 375px — burger sidebar, 2-col stats, swipe tables, 40px targets; then 1440 — 4-col dashboard |
 | "Why not React?" | "Requirement stack is HTML/CSS/JS/Bootstrap; the module pattern gives the same encapsulation for this scale without build tooling — a framework would be over-engineering for the brief" |
-| "localStorage is unsafe, everyone knows that" | "Agreed — that's why it's not the security boundary here: it only seeds demo data and session identity; real deployments replace it with a server + JWT; I validate role against page context, not storage" |
+| "localStorage is unsafe, everyone knows that" | "Agreed — that is why it holds only the token and the display name, never a permission. Authorisation is decided by the server on every request: signature, expiry, revocation list, role, and ownership of the record" |
 | "What broke while building?" | "A nested template-literal SyntaxError killed all JS silently — sidebar, modals, search, all dead. Fixed it by rebuilding that view with string concat, added `node --check` in my loop for every save, and wrote 30 automated tests covering per-student attendance, validations, and reload persistence" — honesty + testing = marks |
-| "Two tabs open, both edit — conflict?" | "Last-write-wins on the mock DB; a real backend solves with transactions; my deep-clone-per-response already prevents UI-side shared-state mutation" |
-| "How did you test?" | `tests/run_tests.js` — a Node harness stubbing localStorage: **27 assertions in 5 suites** (per-student isolation incl. 32-row attendance matrix, all six validation rules returning 400s, write-persist, auth matching incl. 404s, and a simulated page-reload proving persistence) — plus `node --check` on every JS file, and manual breakpoint/keyboard checks |
+| "Two tabs open, both edit — conflict?" | "Writes are transactional and keyed by unique constraints — attendance on `(student, subject, date, slot)`, submissions on `(assignment, student)` — so the last write wins per row instead of creating duplicates" |
+| "How did you test?" | Three suites, 117 checks: 59 backend integration tests with supertest against real PostgreSQL (auth, RBAC 403s, bulk attendance maths, upload → grade flow, quiz auto-grading with the answer key hidden, SGPA recomputed independently, admin CSV import, both storage drivers); 39 frontend checks that boot the real API and drive `js/api.js`; 19 view checks that run `app.js` against the live API |
 | "Explain one bug you're proud of fixing" | The `dashboard.css` loading AFTER `style.css` silently overriding the new crimson hero back to blue — cascade order lesson; fixed and then grepped the whole repo for stale brand colors |
 
 ---
@@ -265,6 +291,6 @@
 - Promise pending/fulfilled/rejected • await = readable async • Promise.all = parallel
 - IIFE = private module • closure = remembered scope • map/filter/find/reduce
 - esc() = XSS escape • FormData = read form • dataset = data-*
-- mock adapter = swappable transport • localStorage ×2 keys only
+- one `request()` helper = JWT + envelope + 401 handling • localStorage ×2 keys only
 - Best2/30 + Int20 + End50 = 100 • SGPA = ΣC×G/ΣC • CGPA = weighted, not average
 - Attendance ≠ marks, 75% gate • lab configurable =100 • internals sum=20 enforced

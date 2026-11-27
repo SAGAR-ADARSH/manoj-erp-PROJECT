@@ -3,15 +3,18 @@ import { prisma } from '../config/prisma.js';
 import { env } from '../config/env.js';
 import AppError from '../utils/AppError.js';
 import { signToken, hashToken, decodeExpiry } from '../utils/jwt.js';
-import { studentDto, teacherDto } from './dto.js';
+import { adminDto, studentDto, teacherDto } from './dto.js';
 
 const userInclude = {
   studentProfile: true,
   teacherProfile: true,
 };
 
-const toPublicUser = (user) =>
-  user.role === 'STUDENT' ? studentDto({ ...user.studentProfile, user }) : teacherDto(user);
+const toPublicUser = (user) => {
+  if (user.role === 'STUDENT') return studentDto({ ...user.studentProfile, user });
+  if (user.role === 'ADMIN') return adminDto(user);
+  return teacherDto(user);
+};
 
 /**
  * Login accepts an email, a student roll number or a teacher employee id.

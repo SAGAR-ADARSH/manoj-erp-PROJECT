@@ -1398,6 +1398,11 @@
   window.viewStudent=(id)=>{ toast('Viewing student via GET /api/marks?studentId='+id+' & GET /api/attendance?studentId='+id+' (private per §37)','info'); };
 
   function ensureAuth(){
+    // Administrators belong to their own portal - send them there.
+    if(_persisted && _persisted.role === 'admin'){
+      window.location.replace('../admin/dashboard.html');
+      return false;
+    }
     // logged in with the OTHER role? warn + point to right portal, continue as demo
     if(_persisted && _persisted.role !== ROLE){
       const content = document.querySelector('.content');

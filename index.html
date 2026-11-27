@@ -125,7 +125,7 @@
       if(nav){
         const bar = document.createElement('div');
         bar.className='container';
-        bar.innerHTML='<div class="alert mt-2 mb-0 py-2 small d-flex flex-wrap justify-content-between align-items-center gap-2" style="background:#f0fdf4; border:1px solid #bbf7d0; color:#166534; border-radius:12px;"><span><i class="fa-solid fa-circle-check me-1"></i>Logged in as <strong>'+cur.name+'</strong> ('+cur.role+') - <a href="'+(cur.role==='student'?'student/dashboard.html':'teacher/dashboard.html')+'" class="fw-bold" style="color:#166534; text-decoration:underline;">Go to Dashboard</a></span><button class="btn btn-sm" style="border:1px solid #bbf7d0; background:#fff; color:#166534; border-radius:999px;" onclick="localStorage.removeItem(\'mca_current_user\'); location.reload();">Logout</button></div>';
+        bar.innerHTML='<div class="alert mt-2 mb-0 py-2 small d-flex flex-wrap justify-content-between align-items-center gap-2" style="background:#f0fdf4; border:1px solid #bbf7d0; color:#166534; border-radius:12px;"><span><i class="fa-solid fa-circle-check me-1"></i>Logged in as <strong>'+cur.name+'</strong> ('+cur.role+') - <a href="'+(cur.role==='student'?'student/dashboard.html':cur.role==='admin'?'admin/dashboard.html':'teacher/dashboard.html')+'" class="fw-bold" style="color:#166534; text-decoration:underline;">Go to Dashboard</a></span><button class="btn btn-sm" style="border:1px solid #bbf7d0; background:#fff; color:#166534; border-radius:999px;" onclick="window.API&&window.API.logout?API.logout().finally(()=>location.reload()):(localStorage.removeItem(\'mca_current_user\'),location.reload())">Logout</button></div>';
         nav.parentNode.insertBefore(bar, nav.nextSibling);
       }
     }

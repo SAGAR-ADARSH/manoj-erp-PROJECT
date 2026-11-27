@@ -25,7 +25,7 @@ const filters = {
 export const loginSchema = z.object({
   identifier: z.string().trim().min(3, 'Email, roll number or employee id is required').max(120),
   password: z.string().min(1, 'Password is required').max(200),
-  role: z.enum(['student', 'teacher', 'STUDENT', 'TEACHER']).optional(),
+  role: z.enum(['student', 'teacher', 'admin', 'STUDENT', 'TEACHER', 'ADMIN']).optional(),
 });
 
 export const changePasswordSchema = z

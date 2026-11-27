@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin Dashboard - MCA Academic Dashboard</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="../css/style.css" rel="stylesheet">
+<link href="../css/dashboard.css" rel="stylesheet">
+<link href="../css/responsive.css" rel="stylesheet">
+<script>window.ROLE='admin';</script>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%23c8102e%27/%3E%3Cpath d=%27M18 46V20l14 16 14-16v26%27 stroke=%27white%27 stroke-width=%276%27 fill=%27none%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27/%3E%3C/svg%3E">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+      <div class="logo" style="background:linear-gradient(135deg,#0f172a,#334155);">BIT</div>
+      <div><div class="b-title">BIT Mesra - MCA Dashboard</div><div class="b-sub">Administration • BIT Mesra</div></div>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-section-title">Administration</div>
+      <button class="nav-link active" data-view="dashboard"><i class="fa-solid fa-table-columns"></i>Dashboard</button>
+      <button class="nav-link" data-view="users"><i class="fa-solid fa-users-gear"></i>Users</button>
+      <button class="nav-link" data-view="subjects"><i class="fa-solid fa-book"></i>Subjects</button>
+      <button class="nav-link" data-view="enrollments"><i class="fa-solid fa-user-plus"></i>Enrollments</button>
+      <button class="nav-link" data-view="notices"><i class="fa-solid fa-bullhorn"></i>Notices</button>
+
+      <div class="nav-section-title">Quick links</div>
+      <a class="nav-link" href="../student/dashboard.html"><i class="fa-solid fa-user-graduate"></i>Student portal</a>
+      <a class="nav-link" href="../teacher/dashboard.html"><i class="fa-solid fa-chalkboard-user"></i>Teacher portal</a>
+      <a class="nav-link" href="../index.html"><i class="fa-solid fa-house"></i>Landing Page</a>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="user-mini">
+        <div class="avatar" style="background:#e2e8f0;color:#0f172a;" id="sideAvatar">SA</div>
+        <div>
+          <div class="name" id="sideUserName">System Administrator</div>
+          <div class="role">Administration • Admin</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+  <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+  <div class="main-wrap">
+    <header class="topbar">
+      <button class="btn btn-ghost btn-sm mobile-toggle" id="mobileToggle"><i class="fa-solid fa-bars"></i></button>
+      <div class="d-none d-md-block">
+        <div class="fw-bold" style="letter-spacing:-0.02em;">MCA Academic Dashboard</div>
+        <div class="small text-muted" style="margin-top:-4px;">BIT Mesra • Administration Workspace</div>
+      </div>
+      <div class="topbar-search d-none d-md-flex">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input id="adminSearch" class="form-control form-control-saas" placeholder="Search users, subjects…">
+      </div>
+      <div class="topbar-actions">
+        <button class="btn btn-ghost btn-sm" id="themeToggle"><i class="fa-solid fa-moon" id="themeIcon"></i></button>
+        <div class="d-none d-md-flex align-items-center gap-2 ms-2 ps-2" style="border-left:1px solid var(--border);">
+          <div class="avatar" style="width:34px;height:34px;border-radius:50%;background:#0f172a;color:#fff;display:grid;place-items:center;font-weight:700;font-size:0.8rem;" id="headerAvatar">SA</div>
+          <div class="d-none d-lg-block" style="line-height:1.1;">
+            <div class="small fw-semibold" id="headerUserName">System Administrator</div>
+            <div class="small text-muted" style="font-size:0.72rem;" id="headerUserRole">Admin • Administration</div>
+          </div>
+        </div>
+        <button class="btn btn-ghost btn-sm" id="logoutBtn" title="Logout"><i class="fa-solid fa-right-from-bracket"></i> <span class="d-none d-lg-inline">Logout</span></button>
+      </div>
+    </header>
+
+    <div class="content">
+      <div id="adminContent">
+        <div class="skeleton-card mb-3" style="height:120px;border-radius:16px;"></div>
+        <div class="skeleton-card" style="height:260px;border-radius:16px;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Create user -->
+<div class="modal fade" id="createUserModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" id="createUserForm">
+      <div class="modal-header"><h5 class="modal-title h6 fw-bold">Create account</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div class="row g-2">
+          <div class="col-12"><label class="form-label small fw-semibold">Role</label>
+            <select class="form-select form-select-saas" name="role" id="createUserRole">
+              <option value="student">Student</option>
+              <option value="teacher">Teacher</option>
+            </select>
+          </div>
+          <div class="col-12"><label class="form-label small fw-semibold">Full name</label><input class="form-control form-control-saas" name="fullName" required></div>
+          <div class="col-12"><label class="form-label small fw-semibold">Email</label><input type="email" class="form-control form-control-saas" name="email" required></div>
+          <div class="col-12 student-only"><label class="form-label small fw-semibold">Roll number</label><input class="form-control form-control-saas" name="rollNumber" placeholder="MCA/2024/021"></div>
+          <div class="col-6 student-only"><label class="form-label small fw-semibold">Semester</label><input type="number" min="1" max="8" value="1" class="form-control form-control-saas" name="semester"></div>
+          <div class="col-6 student-only"><label class="form-label small fw-semibold">Section</label><input class="form-control form-control-saas" name="section" placeholder="A"></div>
+          <div class="col-6 student-only"><label class="form-label small fw-semibold">Batch</label><input class="form-control form-control-saas" name="batchYear" value="2024-26"></div>
+          <div class="col-12 teacher-only d-none"><label class="form-label small fw-semibold">Employee id</label><input class="form-control form-control-saas" name="employeeId" placeholder="EMP-CA-503"></div>
+          <div class="col-12 teacher-only d-none"><label class="form-label small fw-semibold">Designation</label><input class="form-control form-control-saas" name="designation" placeholder="Assistant Professor"></div>
+          <div class="col-12"><label class="form-label small fw-semibold">Department</label><input class="form-control form-control-saas" name="department" value="Computer Applications"></div>
+          <div class="col-12"><label class="form-label small fw-semibold">Password <span class="text-muted fw-normal">(default 1234)</span></label><input type="password" class="form-control form-control-saas" name="password" placeholder="Leave blank to use 1234"></div>
+        </div>
+      </div>
+      <div class="modal-footer"><button class="btn btn-primary-saas" type="submit">Create account</button></div>
+    </form>
+  </div>
+</div>
+
+<!-- CSV bulk import -->
+<div class="modal fade" id="csvModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <form class="modal-content" id="csvForm">
+      <div class="modal-header"><h5 class="modal-title h6 fw-bold">Bulk import accounts from CSV</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div class="row g-3">
+          <div class="col-md-5">
+            <label class="form-label small fw-semibold">Account type</label>
+            <select class="form-select form-select-saas" name="role" id="csvRole">
+              <option value="student">Students</option>
+              <option value="teacher">Teachers</option>
+            </select>
+            <div class="mt-3 p-3 rounded" style="background:var(--bg-soft);border:1px solid var(--border);">
+              <div class="small fw-bold mb-1">Required columns</div>
+              <code class="small" id="csvColumns">email, fullName, rollNumber, department, semester, section, batchYear</code>
+              <div class="small text-muted mt-2">Default password for every imported account: <strong>1234</strong></div>
+              <a class="btn btn-ghost btn-sm mt-2 w-100" id="csvTemplateLink" download="students-template.csv">
+                <i class="fa-solid fa-download me-1"></i>Download CSV template
+              </a>
+            </div>
+          </div>
+          <div class="col-md-7">
+            <label class="form-label small fw-semibold">CSV file</label>
+            <input type="file" accept=".csv,text/csv" class="form-control form-control-saas" name="file" id="csvFile" required>
+            <div id="csvResult" class="mt-3"></div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" type="button" data-bs-dismiss="modal">Close</button>
+        <button class="btn btn-primary-saas" type="submit" id="csvSubmitBtn"><i class="fa-solid fa-upload me-1"></i>Import</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Create subject -->
+<div class="modal fade" id="subjectModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" id="subjectForm">
+      <div class="modal-header"><h5 class="modal-title h6 fw-bold">Create subject</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div class="row g-2">
+          <div class="col-12"><label class="form-label small fw-semibold">Name</label><input class="form-control form-control-saas" name="name" required></div>
+          <div class="col-6"><label class="form-label small fw-semibold">Code</label><input class="form-control form-control-saas" name="code" placeholder="MCA-CD" required></div>
+          <div class="col-3"><label class="form-label small fw-semibold">Credits</label><input type="number" min="1" max="10" value="4" class="form-control form-control-saas" name="credits"></div>
+          <div class="col-3"><label class="form-label small fw-semibold">Semester</label><input type="number" min="1" max="8" value="1" class="form-control form-control-saas" name="semester"></div>
+          <div class="col-6"><label class="form-label small fw-semibold">Type</label>
+            <select class="form-select form-select-saas" name="type"><option value="theory">Theory</option><option value="lab">Lab</option></select>
+          </div>
+          <div class="col-6"><label class="form-label small fw-semibold">Teacher</label>
+            <select class="form-select form-select-saas" name="teacherId" id="subjectTeacherSelect"><option value="">Unassigned</option></select>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer"><button class="btn btn-primary-saas" type="submit">Create subject</button></div>
+    </form>
+  </div>
+</div>
+
+<!-- Notice -->
+<div class="modal fade" id="noticeModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" id="noticeForm">
+      <div class="modal-header"><h5 class="modal-title h6 fw-bold">Publish notice</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div class="row g-2">
+          <div class="col-12"><label class="form-label small fw-semibold">Title</label><input class="form-control form-control-saas" name="title" required></div>
+          <div class="col-12"><label class="form-label small fw-semibold">Content</label><textarea class="form-control form-control-saas" name="content" rows="4" required></textarea></div>
+          <div class="col-6"><label class="form-label small fw-semibold">Category</label><input class="form-control form-control-saas" name="category" value="General"></div>
+          <div class="col-6"><label class="form-label small fw-semibold">Priority</label>
+            <select class="form-select form-select-saas" name="priority"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer"><button class="btn btn-primary-saas" type="submit">Publish</button></div>
+    </form>
+  </div>
+</div>
+
+<div id="toastContainer" class="toast-container position-fixed bottom-0 end-0 p-3"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="../js/config.js"></script>
+<script src="../js/api.js"></script>
+<script src="../js/admin.js"></script>
+  <footer class="legal-strip"><span>MCA Academic Dashboard &copy; 2024, Department of Computer Applications, BIT Mesra (demo project).</span><span class="ms-auto"><a href="../privacy.html" rel="noopener">Privacy Policy</a> &middot; <a href="../terms.html" rel="noopener">Terms</a></span></footer>
+</body></html>

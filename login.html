@@ -53,7 +53,7 @@
       <label class="small fw-bold mb-1" id="idLabel">Email / Roll No.</label>
       <input id="identifier" class="fld mb-2" placeholder="jaise: manoj.das@bitmesra.ac.in ya MCA/2024/017">
       <label class="small fw-bold mb-1 mt-2">Password</label>
-      <input id="password" type="password" class="fld" placeholder="Demo mode - any password works" value="1234">
+      <input id="password" type="password" class="fld" placeholder="Demo password: 1234" value="1234">
       <div id="err" class="mt-2 small" style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:10px;padding:8px 12px;"></div>
       <button type="submit" class="btn-login mt-3" id="loginBtn"><i class="fa-solid fa-right-to-bracket me-2"></i><span id="loginBtnText">Login as Student</span></button>
     </form>
@@ -61,10 +61,14 @@
     <div class="mt-4">
       <div class="small fw-bold text-muted mb-2" style="letter-spacing:0.05em;font-size:0.68rem;">ONE-CLICK DEMO - CLICK KARO, FIELD MEIN BHAR JAYEGA</div>
       <div class="d-grid gap-2" id="demoList"></div>
+      <button type="button" class="demo-chip mt-2" id="adminDemoChip" onclick="fillAdminDemo()">
+        <span><span class="nm">System Administrator</span> <span class="id">• admin@erp.edu</span></span>
+        <span class="text-muted small">Admin <i class="fa-solid fa-arrow-right"></i></span>
+      </button>
     </div>
 
     <div class="text-center small text-muted mt-3" style="font-size:0.72rem;">
-      <i class="fa-solid fa-wand-magic-sparkles me-1"></i>Fake login • no backend - session <code>localStorage</code> me rehta hai
+      <i class="fa-solid fa-shield-halved me-1"></i>Secure login • JWT session via <code>/api/v1/auth</code>
     </div>
   </div>
 </div>
@@ -84,6 +88,9 @@
     teacher: [
       { name:'Prof. Rajesh Kumar', id:'Faculty - CA Dept', email:'rajesh.kumar@bitmesra.ac.in' },
       { name:'Dr. Anjali Mehta',   id:'Faculty - CA Dept', email:'anjali.mehta@bitmesra.ac.in' }
+    ],
+    admin: [
+      { name:'System Administrator', id:'Administration', email:'admin@erp.edu' }
     ]
   };
 
@@ -91,7 +98,8 @@
     role = r;
     document.getElementById('rStudent').classList.toggle('active', r==='student');
     document.getElementById('rTeacher').classList.toggle('active', r==='teacher');
-    document.getElementById('loginBtnText').textContent = r==='student' ? 'Login as Student' : 'Login as Teacher';
+    document.getElementById('loginBtnText').textContent =
+      r==='student' ? 'Login as Student' : r==='teacher' ? 'Login as Teacher' : 'Login as Administrator';
     document.getElementById('idLabel').textContent = r==='student' ? 'Email / Roll No.' : 'Email';
     renderDemo();
   }
@@ -103,6 +111,14 @@
         <span><span class="nm">${a.name}</span> <span class="id">• ${a.id}</span></span>
         <span class="text-muted"><i class="fa-solid fa-arrow-right"></i></span>
       </button>`).join('');
+  }
+
+  function fillAdminDemo(){
+    setRole('admin');
+    document.getElementById('identifier').value = 'admin@erp.edu';
+    document.getElementById('password').value = '1234';
+    document.getElementById('err').style.display='none';
+    document.getElementById('loginBtnText').textContent = 'Login as Administrator';
   }
 
   function fillDemo(email){
@@ -123,7 +139,9 @@
     btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Logging in...';
     try{
       const user = await API.authenticate(document.getElementById('identifier').value, role, document.getElementById('password').value);
-      window.location.href = user.role === 'teacher' ? 'teacher/dashboard.html' : 'student/dashboard.html';
+      window.location.href = user.role === 'teacher' ? 'teacher/dashboard.html'
+        : user.role === 'admin' ? 'admin/dashboard.html'
+        : 'student/dashboard.html';
     }catch(e){ showErr(e.message || 'Login failed'); }
     finally{ btn.disabled = false; btn.innerHTML = orig; }
   });
@@ -136,7 +154,7 @@
       const bar=document.createElement('div');
       bar.className='alert d-flex justify-content-between align-items-center';
       bar.style.cssText='position:fixed;top:10px;left:10px;right:10px;z-index:50;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;border-radius:14px;padding:8px 12px;font-size:0.82rem;box-shadow:0 10px 30px rgba(15,23,42,0.12);';
-      bar.innerHTML='<span><i class="fa-solid fa-circle-check me-1"></i>Logged in as <b>'+cur.name+'</b></span><a class="btn btn-sm text-white ms-3" style="background:#166534;padding:4px 14px;text-decoration:none;" href="'+(cur.role==='teacher'?'teacher/dashboard.html':'student/dashboard.html')+'">Continue →</a>';
+      bar.innerHTML='<span><i class="fa-solid fa-circle-check me-1"></i>Logged in as <b>'+cur.name+'</b></span><a class="btn btn-sm text-white ms-3" style="background:#166534;padding:4px 14px;text-decoration:none;" href="'+(cur.role==='teacher'?'teacher/dashboard.html':cur.role==='admin'?'admin/dashboard.html':'student/dashboard.html')+'">Continue →</a>';
       document.body.appendChild(bar);
     }
   }catch{}

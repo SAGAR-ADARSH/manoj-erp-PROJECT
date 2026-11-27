@@ -1,4 +1,5 @@
 import { prisma } from '../config/prisma.js';
+import { saveFile } from './storage.service.js';
 import AppError from '../utils/AppError.js';
 import {
   ACADEMIC_RULES,
@@ -379,6 +380,7 @@ export const reconcileAttendance = async (userId, payload) => {
 
 export const createAssignment = async (userId, payload, file) => {
   await assertSubjectOwnership(userId, payload.subjectId);
+  const stored = file ? await saveFile(file, 'assignments') : null;
 
   const assignment = await prisma.assignment.create({
     data: {
@@ -387,7 +389,7 @@ export const createAssignment = async (userId, payload, file) => {
       description: payload.description,
       maxMarks: Number(payload.maxMarks),
       deadline: new Date(payload.deadline),
-      fileUrl: file ? `/uploads/assignments/${file.filename}` : payload.fileUrl ?? null,
+      fileUrl: stored ? stored.url : payload.fileUrl ?? null,
       createdById: userId,
     },
     include: { subject: true, _count: { select: { submissions: true } } },
@@ -656,6 +658,7 @@ export const setLabMarks = async (userId, payload) => {
 
 export const createNote = async (userId, payload, file) => {
   await assertSubjectOwnership(userId, payload.subjectId);
+  const stored = file ? await saveFile(file, 'notes') : null;
 
   const note = await prisma.note.create({
     data: {
@@ -663,7 +666,7 @@ export const createNote = async (userId, payload, file) => {
       title: payload.title,
       module: payload.module ?? null,
       description: payload.description ?? null,
-      fileUrl: file ? `/uploads/notes/${file.filename}` : payload.fileUrl ?? null,
+      fileUrl: stored ? stored.url : payload.fileUrl ?? null,
       fileType: file ? (file.originalname.split('.').pop() ?? '').toLowerCase() : payload.fileType ?? 'pdf',
       sizeLabel: file ? `${(file.size / (1024 * 1024)).toFixed(1)} MB` : payload.size ?? null,
       pages: payload.pages ? Number(payload.pages) : null,

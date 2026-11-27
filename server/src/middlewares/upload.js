@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import multer from 'multer';
 import { env } from '../config/env.js';
@@ -13,47 +12,39 @@ const ALLOWED_MIME = new Set([
 
 const ALLOWED_EXT = new Set(['.pdf', '.doc', '.docx', '.png', '.jpg', '.jpeg']);
 
-const ensureDir = (dir) => {
-  fs.mkdirSync(dir, { recursive: true });
-  return dir;
-};
-
-const buildStorage = (subfolder) =>
-  multer.diskStorage({
-    destination: (_req, _file, cb) => {
-      try {
-        cb(null, ensureDir(path.join(env.uploadDir, subfolder)));
-      } catch (err) {
-        cb(err);
-      }
-    },
-    filename: (_req, file, cb) => {
-      const ext = path.extname(file.originalname).toLowerCase();
-      const base = path
-        .basename(file.originalname, ext)
-        .replace(/[^a-z0-9-_]+/gi, '-')
-        .slice(0, 60) || 'file';
-      cb(null, `${Date.now()}-${base}${ext}`);
-    },
-  });
+const CSV_MIME = new Set(['text/csv', 'application/csv', 'application/vnd.ms-excel', 'text/plain']);
 
 const fileFilter = (_req, file, cb) => {
   const ext = path.extname(file.originalname).toLowerCase();
   if (!ALLOWED_EXT.has(ext) || !ALLOWED_MIME.has(file.mimetype)) {
-    return cb(new Error(`UNSUPPORTED_FILE_TYPE: Allowed types are PDF, DOC, DOCX, PNG, JPG`));
+    return cb(new Error('UNSUPPORTED_FILE_TYPE: Allowed types are PDF, DOC, DOCX, PNG, JPG'));
   }
   return cb(null, true);
 };
 
-const baseOptions = (subfolder) => ({
-  storage: buildStorage(subfolder),
-  limits: { fileSize: env.maxUploadBytes, files: 1 },
-  fileFilter,
-});
+const csvFileFilter = (_req, file, cb) => {
+  const ext = path.extname(file.originalname).toLowerCase();
+  if (ext !== '.csv' || !CSV_MIME.has(file.mimetype)) {
+    return cb(new Error('UNSUPPORTED_FILE_TYPE: Only .csv files are accepted here'));
+  }
+  return cb(null, true);
+};
 
-export const uploadSubmission = multer(baseOptions('submissions'));
-export const uploadAssignment = multer(baseOptions('assignments'));
-export const uploadNote = multer(baseOptions('notes'));
-export const uploadAvatar = multer(baseOptions('avatars'));
+/**
+ * Files are held in memory and handed to storage.service.js, which decides
+ * whether they land on local disk (STORAGE_DRIVER=local) or in S3/R2 (s3).
+ */
+const memoryUpload = (filter) =>
+  multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: env.maxUploadBytes, files: 1 },
+    fileFilter: filter,
+  });
 
-export default { uploadSubmission, uploadAssignment, uploadNote, uploadAvatar };
+export const uploadSubmission = memoryUpload(fileFilter);
+export const uploadAssignment = memoryUpload(fileFilter);
+export const uploadNote = memoryUpload(fileFilter);
+export const uploadAvatar = memoryUpload(fileFilter);
+export const uploadCsv = memoryUpload(csvFileFilter);
+
+export default { uploadSubmission, uploadAssignment, uploadNote, uploadAvatar, uploadCsv };

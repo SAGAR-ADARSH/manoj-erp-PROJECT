@@ -1,5 +1,10 @@
 # Production Roadmap — Frontend Mock → Fully Working Public Website
-*(Just the plan — nothing here is implemented. This is the "Future Scope" slide answer.)*
+
+> **Status update (current build):** steps ① real backend and ② real database are **done** —
+> `/server` runs Express 4 + Prisma on PostgreSQL with JWT auth, RBAC across three roles, an admin
+> provisioning portal with CSV import, and an S3/R2-or-local storage abstraction. What remains is
+> ③ hosting + HTTPS and the operational extras below (email, audit log, refresh tokens, CI).
+> The notes that follow are kept as the checklist for that remaining work.
 
 ## The one-line truth
 Sirf **3 nayi cheezein** chahiye: ① real backend server ② real database ③ hosting + HTTPS.
